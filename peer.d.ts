@@ -1,4 +1,4 @@
-// From /_revision/peer.d.ts, version f5cb5ccb.
+// From /_revision/peer.d.ts, version 9ed4c5a9.
 // The types of /_revision/peer.js. Keep this file in the project, and point
 // TypeScript at it in tsconfig.json:
 //   "paths": { "/_revision/peer.js": ["./peer.d.ts"] }
@@ -48,6 +48,8 @@ export declare class Peer {
   on(type: "open", handler: (id: string) => void): this;
   on(type: "connection", handler: (conn: DataConnection) => void): this;
   on(type: "disconnected", handler: (id: string | null) => void): this;
+  /** Back with its id after a "disconnected". */
+  on(type: "reconnected", handler: (id: string) => void): this;
   on(type: "close", handler: () => void): this;
   on(type: "error", handler: (error: PeerError) => void): this;
   on(type: string, handler: Handler): this;
