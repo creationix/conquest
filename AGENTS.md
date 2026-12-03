@@ -94,7 +94,7 @@ Each is one page of Markdown. Read it before the work it's about, not all of the
 ## This project
 
 - Conquest is a game: zoom is **like a native app** (no browser zoom; the app handles its own gestures).
-- PeerJS is vendored as its unchanged browser build in `vendor/peerjs.min.js` (it sets `window.peerjs`);
+- PeerJS is vendored as its unchanged browser build in `vendor/peerjs-1.5.5.min.js` (it sets `window.peerjs`);
   `npm install` brings its types only, for `tsc`. Update both together.
 - It must keep running on an iPad mini 4 (Safari 15.8): no syntax or APIs newer than that without a fallback.
 - `legacy/` is the 2010 prototype, served as-is and left out of the service worker's download.

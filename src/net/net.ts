@@ -1,7 +1,7 @@
 // Network runtime: one NetGame per device, in the host role or the client
 // role, switching on handoff and failover. See docs/network.md.
 
-import '../../vendor/peerjs.min.js'; // PeerJS's own browser build: it sets window.peerjs
+import '../../vendor/peerjs-1.5.5.min.js'; // PeerJS's own browser build: it sets window.peerjs
 import type { DataConnection, Peer as PeerClass, PeerOptions } from 'peerjs';
 import { chooseAction } from '../engine/ai.ts';
 import { paceFor } from '../engine/host.ts';

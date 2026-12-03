@@ -3,11 +3,7 @@
 // it waits until the app is idle, which for Conquest means the home screen.
 // Games survive a reload anyway (local games are saved, network games rejoin).
 
-interface AppUpdate extends EventTarget {
-  waiting: unknown;
-  reload(): Promise<void>;
-}
-const updates = (window as unknown as { appUpdate?: AppUpdate }).appUpdate;
+const updates = window.appUpdate; // typed by revision.d.ts
 
 navigator.serviceWorker?.register('/_revision/sw.js?skip=legacy/,docs/,tests/', { scope: '/' }).catch(() => {});
 
