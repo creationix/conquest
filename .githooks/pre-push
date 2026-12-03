@@ -1,0 +1,6 @@
+#!/bin/sh
+# Turn on once per clone: git config core.hooksPath .githooks
+set -e
+npx tsc
+node --test tests/*.test.ts
+node code-budget.mjs

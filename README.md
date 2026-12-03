@@ -5,7 +5,7 @@ strategy classic of land, wealth and war. Claim territories, mine gold, iron,
 coal and timber, breed horses, build weapons, boats and cities, make (and
 break) deals with your family, and be the first lord with three cities.
 
-**Play:** https://conquest.creationix.com/
+**Play:** https://conquest.revision.site/
 
 - **Pass and play** on one phone, tablet or laptop.
 - **Play on several devices:** one device taps **Host a game** and gets a
@@ -67,13 +67,16 @@ server (`npm run signal` starts one on port 9000) and open the game with
 
 ## Development
 
+There is no build step: the browser loads the TypeScript in `src/` directly,
+served by [revision](https://revision.studio), which strips the types.
+See `AGENTS.md` for running a live session of the working tree.
+
 ```bash
-npm install
-npm run dev       # Vite dev server for the client (single-device games)
-npm test          # engine tests, including full computer-vs-computer games
-npm run build     # type-check and build to dist/
-npm run preview   # serve the build (port 8080)
-npm run signal    # local PeerJS signaling server (port 9000), for testing
+npm install                        # tsc, Node types and PeerJS types (nothing here is served)
+npm run check                      # type-check, then the tests
+npm test                           # engine tests, including full computer-vs-computer games
+npm run signal                     # local PeerJS signaling server (port 9000), for testing
+git config core.hooksPath .githooks  # once per clone: check types, tests and code budget before each push
 ```
 
 | Path | What |
@@ -81,7 +84,8 @@ npm run signal    # local PeerJS signaling server (port 9000), for testing
 | `src/engine/` | Pure TypeScript rules shared by browser and server: `rules.ts` (state reducer), `map.ts` (grid maps, generator, seas), `ai.ts`, `host.ts` (applies actions, paces computer turns), `protocol.ts` |
 | `src/net/` | `room.ts` (the shared room of a network game and its permission rules, pure), `net.ts` (WebRTC runtime: hosting, joining, heartbeats, autopilot, handoff and failover) |
 | `src/client/` | `renderer.ts` (canvas map, cached board layer, animations, pinch/pan, portrait rotation), `game-ui.ts` (HUD and phase panels), `setup-ui.ts`, `session.ts` (local and network sessions), `audio.ts` + `music.ts` (Web Audio) |
-| `public/` | Manifest, service worker, icons, CNAME |
+| `vendor/` | PeerJS's browser build, unchanged |
+| `icons/`, `manifest.webmanifest` | The installed app's icons and manifest |
 | `legacy/` | The original 2010 prototype this grew from |
 
 The game state is plain JSON and every change goes through
@@ -90,6 +94,7 @@ multi-device games for everyone.
 
 ### Deploying
 
-`.github/workflows/pages.yml` tests, builds and publishes `dist/` to GitHub
-Pages on every push to `master` or `main`. In the repository settings, set
-**Pages → Build and deployment → Source** to **GitHub Actions** (one time).
+Push to revision: `git push revision master` serves it at
+https://conquest.revision.site/, and any other branch at
+`conquest--<branch>.revision.site`. Revision's service worker keeps the game
+working offline; a new version waits until the home screen to load.

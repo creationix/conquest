@@ -1,5 +1,6 @@
 // A tiny DOM helper: h('div.card', { onclick }, 'text', child)
 
+import { updateWhenIdle } from './update.ts';
 type Child = Node | string | number | null | undefined | false | Child[];
 type Props = Record<string, unknown> & { style?: Partial<CSSStyleDeclaration> | string };
 
@@ -69,4 +70,5 @@ export function openDialog(dlg: HTMLDialogElement) {
 export function closeDialog(dlg: HTMLDialogElement) {
   if (typeof dlg.close === 'function' && dlg.open) dlg.close();
   dlg.remove();
+  updateWhenIdle(); // a new version may have been waiting on this dialog
 }

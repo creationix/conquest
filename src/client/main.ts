@@ -1,9 +1,9 @@
-import './style.css';
 import type { Lobby, RoomView } from '../engine/protocol.ts';
 import { actors, createGame, info } from '../engine/rules.ts';
 import { chooseAction } from '../engine/ai.ts';
 import { setMood, setupAudio } from './audio.ts';
 import { setupInstall } from './pwa.ts';
+import { setBusy, updateWhenIdle } from './update.ts';
 import { GameScreen } from './game-ui.ts';
 import { showRules } from './rules-ui.ts';
 import { loadSave, LocalSession, NetSession, clearSave, clientId, deviceName, setDeviceName } from './session.ts';
@@ -13,10 +13,12 @@ import type { Room } from '../net/room.ts';
 
 const root = document.getElementById('app')!;
 let cleanup: (() => void) | null = null;
+let atHome = false;
 
-function swap(next: () => (() => void) | void) {
+function swap(next: () => (() => void) | void, home = false) {
   cleanup?.();
   cleanup = null;
+  atHome = home;
   const c = next();
   if (c) cleanup = c;
 }
@@ -35,7 +37,8 @@ function home() {
       join: () => joinGame(),
       rules: showRules,
     });
-  });
+  }, true);
+  updateWhenIdle();
 }
 
 function setupLocal() {
@@ -290,8 +293,5 @@ setupInstall();
   else home();
 }
 
-if ('serviceWorker' in navigator && window.isSecureContext && !import.meta.env.DEV) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
+// A new version waits for the home screen, with no dialog (such as the rules) open.
+setBusy(() => !atHome || !!document.querySelector('dialog[open]'));

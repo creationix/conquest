@@ -1,7 +1,8 @@
 // Network runtime: one NetGame per device, in the host role or the client
 // role, switching on handoff and failover. See docs/network.md.
 
-import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
+import '../../vendor/peerjs.min.js'; // PeerJS's own browser build: it sets window.peerjs
+import type { DataConnection, Peer as PeerClass, PeerOptions } from 'peerjs';
 import { chooseAction } from '../engine/ai.ts';
 import { paceFor } from '../engine/host.ts';
 import type { Lobby } from '../engine/protocol.ts';
@@ -21,6 +22,9 @@ import {
   type Intent,
   type Room,
 } from './room.ts';
+
+type Peer = PeerClass;
+const { Peer } = (window as unknown as { peerjs: { Peer: typeof PeerClass } }).peerjs;
 
 // ---------------------------------------------------------------------------
 // Settings
