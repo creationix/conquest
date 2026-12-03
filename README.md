@@ -5,7 +5,7 @@ strategy classic of land, wealth and war. Claim territories, mine gold, iron,
 coal and timber, breed horses, build weapons, boats and cities, make (and
 break) deals with your family, and be the first lord with three cities.
 
-**Play:** https://conquest.revision.site/
+**Play:** https://conquest.creationix.com/
 
 - **Pass and play** on one phone, tablet or laptop.
 - **Play on several devices:** one device taps **Host a game** and gets a
@@ -90,6 +90,6 @@ multi-device games for everyone.
 ### Deploying
 
 Push to revision: `git push revision master` serves it at
-https://conquest.revision.site/, and any other branch at
+https://conquest.creationix.com/ (also conquest.revision.site), and any other branch at
 `conquest--<branch>.revision.site`. Revision's service worker keeps the game
 working offline; a new version waits until the home screen to load.
