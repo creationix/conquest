@@ -32,7 +32,7 @@ Goals, in order:
  └───────────────────────┬─────────────────────────┘
                          │
  ┌───────────────────────┴─────────────────────────┐
- │ Channel: PeerJS signaling + WebRTC data channel,│
+ │ Channel: revision signaling, WebRTC data channel│
  │ chunked JSON, heartbeats every 2 s              │
  └─────────────────────────────────────────────────┘
 ```
@@ -106,9 +106,8 @@ also act at once.
 ### Runtime and channel (`src/net/net.ts`)
 
 One `NetGame` per device, in the host role or the client role, switching on
-handoff and failover. PeerJS for signaling (free public service, or
-`?signal=host:port`), WebRTC data channels for traffic (with PeerJS's relay
-fallback), JSON messages split into 15 KB pieces for older Safari, and the
+handoff and failover. Revision's `/_revision/peer.js` for signaling (PeerJS's
+shape), WebRTC data channels for traffic (STUN only, no relay), JSON messages split into 15 KB pieces for older Safari, and the
 heartbeat. The host also runs the autopilot: once it has played a turn for an
 absent lord, it keeps playing that lord at computer pace until its device is
 back. `?fastnet` shortens the waits for automated tests.
@@ -116,7 +115,8 @@ back. `?fastnet` shortens the waits for automated tests.
 ## Limits
 
 - At most the move in flight when a host vanishes can be lost.
-- Failover after a crash waits until the signaling service releases the old
-  host's registration (usually seconds, up to about a minute).
+- Failover waits until the signaling service releases the old host's
+  registration: at once when its page closed, up to a minute when its device
+  lost the network.
 - An internet connection is needed to connect devices; single-device games
   work offline.

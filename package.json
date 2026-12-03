@@ -7,16 +7,13 @@
   "scripts": {
     "check": "tsc && node --test tests/*.test.ts",
     "test": "node --test tests/*.test.ts",
-    "typecheck": "tsc",
-    "signal": "peerjs --port 9000 --path /"
+    "typecheck": "tsc"
   },
   "engines": {
     "node": ">=22.18"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "peer": "^1.0.2",
-    "peerjs": "1.5.5",
     "typescript": "^5.9.3"
   }
 }

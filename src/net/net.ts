@@ -1,8 +1,6 @@
 // Network runtime: one NetGame per device, in the host role or the client
 // role, switching on handoff and failover. See docs/network.md.
 
-import '../../vendor/peerjs-1.5.5.min.js'; // PeerJS's own browser build: it sets window.peerjs
-import type { DataConnection, Peer as PeerClass, PeerOptions } from 'peerjs';
 import { chooseAction } from '../engine/ai.ts';
 import { paceFor } from '../engine/host.ts';
 import type { Lobby } from '../engine/protocol.ts';
@@ -22,9 +20,14 @@ import {
   type Intent,
   type Room,
 } from './room.ts';
+import type { DataConnection, Peer as PeerClass } from '/_revision/peer.js';
 
-type Peer = PeerClass;
-const { Peer } = (window as unknown as { peerjs: { Peer: typeof PeerClass } }).peerjs;
+// Revision's WebRTC peers (https://revision.studio/usage/multiplayer.md): PeerJS's shape, with
+// revision itself as the signaling server. Types from peer.d.ts.
+type Peer = InstanceType<typeof PeerClass>;
+// Only on revision: a plain copy of the game still runs, with network games unavailable.
+const PEER_URL = '/_revision/peer.js';
+const Peer: typeof PeerClass | null = await import(PEER_URL).then((m: { Peer: typeof PeerClass }) => m.Peer, () => null);
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -39,21 +42,6 @@ const CONNECT_TIMEOUT = 8000; // a host that does not answer at all
 const AUTOPILOT_GRACE = FAST ? 4000 : 25000; // how long the game waits for an absent lord
 const FAILOVER_STEP = FAST ? 4000 : 15000; // extra wait per place in the succession order
 const SAVE_KEY = 'conquest-net-v2';
-
-function peerOptions(): PeerOptions {
-  const opts: PeerOptions = { debug: 0 };
-  try {
-    const signal = new URLSearchParams(location.search).get('signal');
-    if (signal) {
-      const [hostPort, ...path] = signal.split('/');
-      const [host, port] = hostPort.split(':');
-      Object.assign(opts, { host, port: Number(port || 443), path: '/' + path.join('/'), secure: location.protocol === 'https:' && !/^(localhost|127\.)/.test(host) });
-    }
-  } catch {
-    /* the public service */
-  }
-  return opts;
-}
 
 export function newCode(): string {
   let code = '';
@@ -301,7 +289,8 @@ export class NetGame {
     this.role = 'host';
     this.room = room;
     this.setStatus('connecting');
-    const peer = new Peer(PREFIX + this.code, peerOptions());
+    if (!Peer) return this.setStatus('offline');
+    const peer = new Peer(PREFIX + this.code);
     this.peer = peer;
     peer.on('open', () => {
       if (this.peer !== peer) return;
@@ -310,11 +299,9 @@ export class NetGame {
       this.commit(this.room!);
     });
     peer.on('connection', (conn) => this.accept(conn));
-    peer.on('disconnected', () => {
-      // Lost the signaling service only: connected devices keep playing.
-      if (this.peer === peer && !peer.destroyed) setTimeout(() => !peer.destroyed && peer.reconnect(), 2000);
-    });
-    peer.on('error', (err: Error & { type?: string }) => {
+    // Losing the signaling service alone is fine: connected devices keep playing, and the
+    // peer reconnects to it by itself.
+    peer.on('error', (err) => {
       if (this.peer !== peer || this.ended) return;
       if (err.type === 'unavailable-id') {
         peer.destroy();
@@ -332,7 +319,7 @@ export class NetGame {
         }
         return;
       }
-      if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type ?? '')) {
+      if (err.type === 'server-error') {
         this.setStatus('offline');
         peer.destroy();
         setTimeout(() => this.becomeHost(this.room!, attempt), 4000);
@@ -483,13 +470,14 @@ export class NetGame {
     this.teardown();
     this.role = 'client';
     this.setStatus(this.everJoined ? 'reconnecting' : 'connecting');
-    const peer = new Peer(peerOptions());
+    if (!Peer) return this.setStatus('offline');
+    const peer = new Peer();
     this.peer = peer;
     peer.on('open', () => this.peer === peer && this.connect());
-    peer.on('error', (err: Error & { type?: string }) => {
+    peer.on('error', (err) => {
       if (this.peer !== peer || this.ended) return;
       if (err.type === 'peer-unavailable') return this.hostMissing();
-      if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type ?? '')) {
+      if (err.type === 'server-error') {
         this.setStatus('offline');
         setTimeout(() => this.peer === peer && this.becomeClient(), 4000);
       }
@@ -500,7 +488,7 @@ export class NetGame {
 
   private connect() {
     if (this.ended || !this.peer || this.role !== 'client') return;
-    const conn = this.peer.connect(PREFIX + this.code, { reliable: true, serialization: 'raw' });
+    const conn = this.peer.connect(PREFIX + this.code);
     this.conn = conn;
     this.connectStarted = Date.now();
     conn.on('open', () => {

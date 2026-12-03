@@ -39,11 +39,12 @@ defend themselves with 1 point plus 1 for each unclaimed neighbor.
 ## Playing on several devices
 
 One device hosts: it keeps the official copy of the game and relays it to the
-others. Devices find each other through the free public
-[PeerJS](https://peerjs.com/) signaling service using the game code, then talk
-directly over WebRTC, or through a relay when a network blocks direct
-connections. Only the introductions go through the signaling service; game
-traffic is device to device. An internet connection is needed to connect.
+others. Devices find each other through
+[revision](https://revision.studio/usage/multiplayer.md)'s signaling service
+using the game code, then talk directly over WebRTC. Only the introductions go
+through the signaling service; game traffic is device to device. An internet
+connection is needed to connect, and there is no relay: two devices behind
+strict networks (some offices and mobile carriers) may not reach each other.
 
 Devices come and go freely:
 
@@ -61,10 +62,6 @@ Devices come and go freely:
 
 See [docs/network.md](docs/network.md) for the design.
 
-To use your own signaling server instead of the public one, run a PeerJS
-server (`npm run signal` starts one on port 9000) and open the game with
-`?signal=your-host:9000`.
-
 ## Development
 
 There is no build step: the browser loads the TypeScript in `src/` directly,
@@ -72,10 +69,9 @@ served by [revision](https://revision.studio), which strips the types.
 See `AGENTS.md` for running a live session of the working tree.
 
 ```bash
-npm install                        # tsc, Node types and PeerJS types (nothing here is served)
+npm install                        # tsc and Node types (nothing here is served)
 npm run check                      # type-check, then the tests
 npm test                           # engine tests, including full computer-vs-computer games
-npm run signal                     # local PeerJS signaling server (port 9000), for testing
 git config core.hooksPath .githooks  # once per clone: check types, tests and code budget before each push
 ```
 
@@ -84,7 +80,6 @@ git config core.hooksPath .githooks  # once per clone: check types, tests and co
 | `src/engine/` | Pure TypeScript rules shared by browser and server: `rules.ts` (state reducer), `map.ts` (grid maps, generator, seas), `ai.ts`, `host.ts` (applies actions, paces computer turns), `protocol.ts` |
 | `src/net/` | `room.ts` (the shared room of a network game and its permission rules, pure), `net.ts` (WebRTC runtime: hosting, joining, heartbeats, autopilot, handoff and failover) |
 | `src/client/` | `renderer.ts` (canvas map, cached board layer, animations, pinch/pan, portrait rotation), `game-ui.ts` (HUD and phase panels), `setup-ui.ts`, `session.ts` (local and network sessions), `audio.ts` + `music.ts` (Web Audio) |
-| `vendor/` | PeerJS's browser build, unchanged |
 | `icons/`, `manifest.webmanifest` | The installed app's icons and manifest |
 | `legacy/` | The original 2010 prototype this grew from |
 

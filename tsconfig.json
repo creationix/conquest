@@ -13,7 +13,8 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "/_revision/peer.js": ["./peer.d.ts"] }
   },
-  "include": ["src", "tests", "revision.d.ts"]
+  "include": ["src", "tests", "revision.d.ts", "peer.d.ts"]
 }
