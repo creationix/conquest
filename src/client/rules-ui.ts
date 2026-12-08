@@ -18,7 +18,7 @@ export function showRules() {
       <li><b>Production</b>: every resource site you own adds to your stockpile. A city doubles the production
       of its land and your neighboring lands. Pastures breed horses, which spread across your land.
       In the first year, everyone places their <b>stockpile</b>: lose that land and the conqueror takes it all.</li>
-      <li><b>Trading</b> (3+ players): make deals out loud, then record them. Nothing is binding!</li>
+      <li><b>Trading</b> (3+ players, Intermediate and up): make deals out loud, then record them. Nothing is binding!</li>
       <li><b>Shipment</b>: move your stockpile somewhere safer (Expert: or move a weapon, horse or boat).</li>
       <li><b>Conquest</b>: each lord may attack twice. The second attack may instead move the stockpile.</li>
     </ol>

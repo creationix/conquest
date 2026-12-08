@@ -82,6 +82,7 @@ git config core.hooksPath .githooks  # once per clone: check types, tests and co
 | `src/client/` | `renderer.ts` (canvas map, cached board layer, animations, pinch/pan, portrait rotation), `game-ui.ts` (HUD and phase panels), `setup-ui.ts`, `session.ts` (local and network sessions), `audio.ts` + `music.ts` (Web Audio) |
 | `icons/`, `manifest.webmanifest` | The installed app's icons and manifest |
 | `legacy/` | The original 2010 prototype this grew from |
+| `tv/` | A Flutter port for Android TV, played with the remote (see `tv/README.md`) |
 
 The game state is plain JSON and every change goes through
 `apply(state, action)`, so the same engine runs pass-and-play and, on the host's device,

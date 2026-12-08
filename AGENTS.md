@@ -1,4 +1,4 @@
-<!-- From https://revision.studio/usage.md, version 88fc18a2. -->
+<!-- From https://revision.studio/usage.md, version 9d81aec8. -->
 ## Live preview
 
 This repository is served by revision, https://revision.studio: each save is live at a URL within a second, and each push is a deploy that stays up.
@@ -20,7 +20,8 @@ Start the agent before anything else: the first time on a machine, it waits on t
 1. Get the current agent: `curl -fsSLO https://revision.studio/_revision/agent.mjs`.
 2. Start it in the background, with its output in the git directory, where it isn't served, and read that output after a few seconds:
    `node agent.mjs --server https://revision.studio > "$(git rev-parse --git-dir)/revision-agent.log" 2>&1 &`.
-   It stops by itself when your session ends.
+   It stops by itself when your session ends, and after an hour idle, with no file changes and nobody looking at the session.
+   If the log ends with "stopping: idle", start it again before your next change. If the user wants the session up while nothing changes, add `--timeout forever` (or a time, such as `--timeout 8h`).
    In a cloud coding session, or wherever a process you start may not outlive your turn, add `--once`, and read
    https://revision.studio/usage/cloud.md while it runs.
    If it prints "this agent is out of date", get it again, stop this one and start the new one.
@@ -51,17 +52,55 @@ own live address under the project, which the dashboard lists by branch. Push a 
 
 Main (or master) is served at `<project>.revision.site`, any other branch at `<project>--<branch>.revision.site`, a pushed tag at `<project>--<tag>.revision.site`, and
 any pushed commit at `<project>--<first 7 characters of its id>.revision.site`. In a name, anything but letters and digits becomes a dash:
-`v1.0` is `--v1-0`. Deploys stay up without the agent.
+`v1.0` is `--v1-0`. Deploys stay up without the agent. Main can also be served at a domain of the user's own: they add it on the project's page in the dashboard,
+https://revision.studio/dashboard, which says what DNS records to set.
+
+A project whose code is on GitHub can deploy from there, with no second push: the user links it to the repository on its page in the
+dashboard and adds the webhook it shows to the repository's settings. A private repository also needs a read-only token, which the user
+makes at https://github.com/settings/personal-access-tokens/new ("Only select repositories", the one repository, Contents: Read-only) and pastes into the page, not into
+chat. Deploys stop when it expires, until a new one is saved there. Then every push to GitHub, of any branch or tag, is fetched and
+served as a push to `revision` would be, and a branch deleted there is deleted here. Pushing to `revision` still works too: GitHub's
+pushes then only move a branch forward from it. Where the two have gone different ways, revision keeps its own, and the project's page
+says so, until GitHub has what was pushed here too. Check `x-revision-commit` as above to see it's live: a delivery takes a few seconds.
+
+- The webhook's secret is the user's to handle. Never ask for it in chat, and don't run a command that prints it: whatever's in your
+  context or a `!` command's output is kept in the transcript. The project's page shows a `gh` command the user runs themselves,
+  which reads the secret from the clipboard. To change only the secret of a webhook that exists, it's
+  `gh api -X PATCH repos/<owner>/<repo>/hooks/<id>/config -f "secret=$(pbpaste)"`: a PATCH of `hooks/<id>` itself replaces the
+  whole config, and fails with "url cannot be blank".
+- Only the push event is needed: a branch deleted on GitHub comes as a push, with `"deleted": true`.
+- To see it work: `gh api repos/<owner>/<repo>/hooks/<id>/deliveries` shows each delivery, a ping answered 200 and a push 202.
+  Then `curl -sI <address> | grep x-revision-commit` matches the branch's head on GitHub.
+- Once it's linked, the agent says "deploys from GitHub" when it starts. Push to GitHub alone, and change any "push to `revision`"
+  step in `AGENTS.md` to say so.
 
 ### What's served
 
 Every file git doesn't ignore, to anyone with the address: `AGENTS.md`, `.gitignore`, the SQL, all of it. Keep logs, secrets and build output out of the
-repository, or ignored. A symbolic link is served as what it leads to, if that's inside the repository.
+repository, or ignored. A symbolic link is served as what it leads to, if that's inside what's served.
+
+### revision-config.json
+
+Optional, at the repository's root, and read from each commit, so each branch has its own:
+
+```json
+{ "root": "site", "sql": "db", "migrations": ["CREATE TABLE notes (text TEXT NOT NULL)"] }
+```
+
+- `root`: the folder that's served, as the address's root: `site/index.html` is `/`. Nothing outside it is served. Without it, the whole repository is.
+- Revision's own files are in that folder: `_head.html`, `_layout.html`, and `_sql/`. `sql` puts `actions/` and `migrations/` in another folder of the
+  repository, such as `db`, which then isn't served.
+- `migrations`: the migrations themselves, as a list of SQL statements, in place of `migrations/*.sql`. Each runs once, in order. As with files,
+  add to the end; never change or remove one that's been pushed.
+- An option revision doesn't know, a folder that isn't there, or JSON that doesn't parse stops every page with a 500 that says what's wrong,
+  so a misspelt one is never silently ignored.
 
 ## What always holds
 
 - **No build step.** No bundler, no Vite, no `dist/`, no packages from npm in what's served: write TypeScript and plain CSS, and the
-  project's own modules. A build the project had before it came here is left alone.
+  project's own modules. A build the project had before it came here is left alone. A library the app needs at runtime is
+  vendored: its own built file, unchanged, committed under `vendor/` with its version in the name, and the npm package kept only
+  as a dev dependency for its types, if it has them.
 - **Offline first, from the first commit.** Every page registers revision's service worker:
   `navigator.serviceWorker?.register("/_revision/sw.js", { scope: "/" }).catch(() => {})`. That's all a document or a demo needs.
   An app, game or tool that people keep open also follows https://revision.studio/usage/offline.md from the start, so it reloads to a new version
@@ -86,6 +125,7 @@ Each is one page of Markdown. Read it before the work it's about, not all of the
 - https://revision.studio/usage/offline.md: the starting pattern for apps, `appUpdate`, the service worker, installing. Before the first page of an app.
 - https://revision.studio/usage/phone.md: the manifest, touch, full screen, sound. Before anything that's touched.
 - https://revision.studio/usage/data.md: migrations, actions, who's calling, signing in. Before storing anything.
+- https://revision.studio/usage/multiplayer.md: players on different devices, through revision's WebRTC peers. Before any networked play.
 - https://revision.studio/usage/practices.md: the code budget, and keeping a project small. Once the project has more than a few files.
 - https://revision.studio/usage/cloud.md: publishing with `--once`. Before starting the agent anywhere a process can't be kept running.
 - https://revision.studio/usage/changes.md: what changed in revision, newest first. At the start of each later session, down to the date you last read.
@@ -98,3 +138,7 @@ Each is one page of Markdown. Read it before the work it's about, not all of the
   game still runs (without network games). `src/net/net.ts` types the parts of it that it uses.
 - It must keep running on an iPad mini 4 (Safari 15.8): no syntax or APIs newer than that without a fallback.
 - `legacy/` is the 2010 prototype, served as-is and left out of the service worker's download.
+- `tv/` is a Flutter (Dart) port for Android TV, also left out of the service worker's download. Its engine is a
+  line-by-line port of `src/engine/` and must keep playing identically: after changing the rules or the computer lords,
+  port the change to `tv/lib/engine/`, regenerate `tv/test/parity_expected.json` with `node tv/tool/parity.ts`, and run
+  `flutter test` in `tv/`.

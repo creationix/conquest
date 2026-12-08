@@ -181,7 +181,7 @@ export const COLORS = [
   { name: 'Green', fill: '#63c96a', dark: '#24683a' },
   { name: 'Yellow', fill: '#f4cd4c', dark: '#8a6a12' },
   { name: 'Purple', fill: '#a786f2', dark: '#4e3496' },
-  { name: 'Orange', fill: '#f59a4a', dark: '#8e4614' },
+  { name: 'Orange', fill: '#ff9433', dark: '#c0560a' },
   { name: 'Teal', fill: '#35cfb0', dark: '#11695d' },
 ] as const;
 

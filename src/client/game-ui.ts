@@ -680,7 +680,9 @@ export class GameScreen {
 
   private renderBrand() {
     const s = this.state;
-    const list: Phase[] = s.year === 1 ? ['production', 'trade', 'shipment', 'conquest'] : ['development', 'production', 'trade', 'shipment', 'conquest'];
+    const list: Phase[] = (s.year === 1 ? ['production', 'trade', 'shipment', 'conquest'] : ['development', 'production', 'trade', 'shipment', 'conquest']).filter(
+      (p) => p !== 'trade' || s.settings.level > 1,
+    ) as Phase[];
     const idx = list.indexOf(s.phase);
     const skipped = new Set(s.log.filter((e) => e.year === s.year && e.event.kind === 'phase' && e.event.skipped).map((e) => (e.event as { phase: Phase }).phase));
     mount(

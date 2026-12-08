@@ -5,7 +5,7 @@
 
 const updates = window.appUpdate; // typed by revision.d.ts
 
-navigator.serviceWorker?.register('/_revision/sw.js?skip=legacy/,docs/,tests/', { scope: '/' }).catch(() => {});
+navigator.serviceWorker?.register('/_revision/sw.js?skip=legacy/,docs/,tests/,tv/', { scope: '/' }).catch(() => {});
 
 // The game's own service worker, from before revision, left caches named conquest-v1…v3.
 window.caches?.keys().then((keys) => keys.filter((k) => k.startsWith('conquest-')).forEach((k) => caches.delete(k))).catch(() => {});
