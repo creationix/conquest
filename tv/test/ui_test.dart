@@ -1,0 +1,566 @@
+// Drives the TV interface with remote keys (arrows, OK, Back) and renders
+// screenshots of each screen to test/screens/ (run with --update-goldens).
+
+import 'dart:io';
+import 'dart:math' show Random;
+
+import 'package:conquest_tv/engine/ai.dart';
+import 'package:conquest_tv/engine/names.dart';
+import 'package:conquest_tv/engine/rng.dart';
+import 'package:conquest_tv/engine/rules.dart';
+import 'package:conquest_tv/engine/types.dart';
+import 'package:conquest_tv/main.dart';
+import 'package:conquest_tv/ui/game_screen.dart';
+import 'package:conquest_tv/ui/map_view.dart' show harvestSteps, harvestStepMs;
+import 'package:conquest_tv/ui/session.dart';
+import 'package:conquest_tv/ui/store.dart';
+import 'package:conquest_tv/ui/widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' hide Action;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> loadFonts() async {
+  final dir = '${Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/development/flutter'}/bin/cache/artifacts/material_fonts';
+  final loader = FontLoader('Roboto');
+  for (final f in ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'Roboto-Black.ttf']) {
+    final file = File('$dir/$f');
+    if (file.existsSync()) loader.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+  }
+  await loader.load();
+}
+
+/// A 1080p TV: 960x540 logical pixels at 2x.
+void tvScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1920, 1080);
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+}
+
+Future<void> key(WidgetTester tester, LogicalKeyboardKey k, [int times = 1]) async {
+  for (var i = 0; i < times; i++) {
+    await tester.sendKeyEvent(k);
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> settle(WidgetTester tester, [int ms = 400]) async {
+  for (var i = 0; i < ms ~/ 50; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  focusIsSomewhere();
+}
+
+/// In a game, focus is always on one thing that is there to be seen: the
+/// map or one control, never lost to nothing (one at most is Flutter's own rule).
+void focusIsSomewhere() {
+  if (find.byType(GameScreen).evaluate().isEmpty) return;
+  final f = FocusManager.instance.primaryFocus;
+  expect(f, isNotNull, reason: 'nothing has focus');
+  expect(f, isNot(isA<FocusScopeNode>()), reason: 'focus fell back to a scope: ${f?.debugLabel}');
+  expect(f!.context?.mounted, isTrue, reason: 'focus is on something no longer shown');
+}
+
+Future<void> shot(String name) => expectLater(find.byType(WidgetsApp).first, matchesGoldenFile('screens/$name.png'));
+
+/// A game played by the computer until `until` holds, then handed to Red.
+GameState gameAt(Settings settings, int players, bool Function(GameState) until) {
+  var s = createGame(settings, [for (var i = 0; i < players; i++) PlayerSetup(colors[i].name, i, true)]);
+  for (var i = 0; i < 3000 && !until(s); i++) {
+    s = stepAi(s) ?? s;
+  }
+  s.players[0].ai = false;
+  return s;
+}
+
+Widget gameApp(Session session) => WidgetsApp(
+  color: accent,
+  debugShowCheckedModeBanner: false,
+  textStyle: const TextStyle(fontFamily: 'Roboto', color: textColor, fontSize: 15),
+  builder: (context, _) => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: RadialGradient(center: Alignment(0.4, -0.75), radius: 1.3, colors: [Color(0xff174452), bg]),
+    ),
+    child: GameScreen(session: session, onExit: () {}, onRematch: () {}),
+  ),
+);
+
+void main() {
+  setUpAll(loadFonts);
+  setUp(() async {
+    seedRandom = Random(7);
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+  });
+
+  testWidgets('title, setup, then a game started and played with the remote', (tester) async {
+    tvScreen(tester);
+    await tester.pumpWidget(const ConquestApp());
+    await settle(tester);
+    await shot('1-title');
+
+    await key(tester, LogicalKeyboardKey.select); // New game
+    await settle(tester);
+    await key(tester, LogicalKeyboardKey.arrowDown, 2); // Red, Blue
+    await key(tester, LogicalKeyboardKey.arrowRight); // Blue: Computer -> Off
+    await key(tester, LogicalKeyboardKey.arrowLeft); // back to Computer
+    await key(tester, LogicalKeyboardKey.arrowUp, 2);
+    await settle(tester);
+    await shot('2-setup');
+
+    await key(tester, LogicalKeyboardKey.select); // Start the game
+    await settle(tester, 600);
+    final home = tester.state(find.byType(Home));
+    expect(home, isNotNull);
+    // Let the computer lords pick until it's Red's turn.
+    for (var i = 0; i < 40; i++) {
+      await settle(tester, 500);
+      if (find.textContaining('Red, claim a land').evaluate().isNotEmpty) break;
+    }
+    expect(find.textContaining('Red, claim a land'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await settle(tester);
+    await shot('3-select');
+    // With the remote the panel only describes the land: no buttons to wander to.
+    expect(find.byType(TvButton), findsNothing);
+    await key(tester, LogicalKeyboardKey.select); // OK on the map claims it
+    await settle(tester, 300);
+    expect(find.textContaining('Red, claim a land'), findsNothing);
+    await settle(tester, 1500);
+  });
+
+  testWidgets('conquest: point at a land, see the odds, attack', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 3,
+      chance: 'high',
+      selection: 'deal',
+      seed: 'TVTEST',
+      map: MapChoice(size: 'medium'),
+    );
+    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'conquest' && currentPlayer(s) == 0);
+    final session = Session(s);
+    addTearDown(session.close);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    // The turn starts in the panel's menu.
+    expect(find.text('Plan an attack'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.select); // Plan an attack: to the map
+    await settle(tester);
+    expect(find.text('Choose a land to attack'), findsOneWidget);
+    // The cursor starts on the best target; moving it only looks.
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await settle(tester);
+    expect(find.byWidgetPredicate((w) => w is TvButton && w.icon == 'swords'), findsNothing);
+    await key(tester, LogicalKeyboardKey.select); // OK chooses the target: one button per way to attack
+    await settle(tester);
+    await shot('4-conquest');
+    expect(find.byWidgetPredicate((w) => w is TvButton && w.icon == 'swords'), findsWidgets);
+    final before = session.state.version;
+    await key(tester, LogicalKeyboardKey.select); // the first way to attack
+    await settle(tester, 300);
+    if (find.textContaining('choose a side').evaluate().isEmpty) expect(session.state.version, greaterThan(before));
+    await settle(tester, 900);
+    await shot('5-battle');
+    // Back opens the menu, and Back closes it.
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('GAME SETTINGS'), findsOneWidget);
+    await shot('6-menu');
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('GAME SETTINGS'), findsNothing);
+    session.close();
+  });
+
+  testWidgets('focus in the panel is never lost, and only one button is lit', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 2,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'TRADE1',
+      map: MapChoice(size: 'small'),
+    );
+    final session = Session(gameAt(settings, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0));
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    // Down to the second button.
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await settle(tester);
+    bool lit(String label) => tester.widget<FocusFrame>(find.descendant(of: find.widgetWithText(TvButton, label), matching: find.byType(FocusFrame))).focused;
+    expect(lit('Done building'), isTrue);
+    expect(lit('Build something'), isFalse);
+    // The focused button goes away (as when the panel changes under it):
+    // focus comes back to one button instead of to nothing.
+    FocusManager.instance.primaryFocus!.unfocus();
+    await settle(tester);
+    expect(lit('Build something'), isTrue);
+    expect(lit('Done building'), isFalse);
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
+  testWidgets('development and trading prompts', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 2,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'TRADE1',
+      map: MapChoice(size: 'small'),
+    );
+    final dev = gameAt(settings, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0);
+    var session = Session(dev);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    await shot('7-develop');
+    // Build something: the crosshair, then OK on a lit land for its options.
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.text('Where to build?'), findsOneWidget);
+    // What you have and what things cost stay in view while choosing.
+    expect(find.byType(StockView), findsOneWidget);
+    expect(find.textContaining('City: '), findsOneWidget);
+    final canGo = find.textContaining('can go here');
+    for (var i = 0; i < 40 && canGo.evaluate().isEmpty; i++) {
+      await key(tester, i % 8 < 4 ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowDown);
+      await settle(tester, 50);
+    }
+    expect(canGo, findsWidgets);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.textContaining('Build in '), findsOneWidget);
+    await shot('7b-develop-options');
+    // Back: to the crosshair, then to the menu.
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('Where to build?'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('Build something'), findsOneWidget);
+    session.close();
+
+    final trade = gameAt(settings, 4, (s) => s.year >= 2 && s.phase == 'trade');
+    session = Session(trade);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    await key(tester, LogicalKeyboardKey.arrowDown, 2);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await settle(tester);
+    await shot('8-trade');
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
+  testWidgets('choosing the land the stockpile is on leaves it there', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 2,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'SHIPKID',
+      map: MapChoice(size: 'small'),
+    );
+    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
+    final session = Session(s);
+    final before = s.players[0].stockpile;
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    await key(tester, LogicalKeyboardKey.select); // Move stockpile
+    await settle(tester);
+    expect(find.text('Move your stockpile'), findsOneWidget);
+    // The crosshair starts on the stockpile's own land: OK there leaves it.
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.text('Move your stockpile'), findsNothing);
+    expect(find.text('Move stockpile'), findsOneWidget);
+    expect(session.state.players[0].stockpile, before);
+    expect(session.state.phase, 'shipment');
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
+  testWidgets('exploring where the stockpile could go and pressing OK moves nothing yet', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 2,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'SHIPKID',
+      map: MapChoice(size: 'small'),
+    );
+    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
+    final session = Session(s);
+    final before = s.players[0].stockpile;
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    await key(tester, LogicalKeyboardKey.select); // Move stockpile
+    await settle(tester);
+    expect(find.text('Move your stockpile'), findsOneWidget);
+    // Steer off the stockpile onto another land of Red's, then OK.
+    final names = territoryNames(hashSeed(s.settings.seed), s.territories.length);
+    final others = territoriesOf(s, 0).where((t) => t != before).toList();
+    int? onOther() => others.where((t) => find.text(names[t]).evaluate().isNotEmpty).firstOrNull;
+    // Each way in turn from the stockpile, starting over (Back, then Move
+    // stockpile again) when a way leads nowhere of Red's.
+    for (final way in [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowUp]) {
+      for (var i = 0; i < 8 && onOther() == null; i++) {
+        await key(tester, way);
+        await settle(tester, 50);
+      }
+      if (onOther() != null) break;
+      await key(tester, LogicalKeyboardKey.escape);
+      await settle(tester);
+      await key(tester, LogicalKeyboardKey.select);
+      await settle(tester);
+    }
+    expect(onOther(), isNotNull);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    // OK only chose the land: the panel asks, and nothing has moved.
+    expect(find.textContaining('Move it to'), findsOneWidget);
+    expect(find.text("Don't move it"), findsOneWidget);
+    expect(session.state.players[0].stockpile, before);
+    expect(session.state.phase, 'shipment');
+    await shot('9-ship-confirm');
+    await key(tester, LogicalKeyboardKey.arrowDown, 2); // Don't move it
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.text('End shipment'), findsOneWidget);
+    expect(session.state.players[0].stockpile, before);
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
+  testWidgets('the recap at the hand-off starts where your last turn ended', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 2,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'RECAP2',
+      map: MapChoice(size: 'small'),
+    );
+    final s = gameAt(settings, 2, (s) => s.year >= 2 && s.phase == 'development' && currentPlayer(s) == 0);
+    s.players[1].ai = false;
+    s.players[0].stock = Stock(9, 9, 9, 9);
+    final session = Session(s);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    expect(find.textContaining("I'm Red"), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    // Red builds a city, then ends the turn: Red saw all of that.
+    final at = territoriesOf(session.state, 0).firstWhere((t) => canPlace(session.state, 0, 'city', t));
+    final pay = recipes(settings.level, 'city').firstWhere((r) => canPay(session.state.players[0].stock, r.cost)).pay;
+    expect(session.dispatch(Action('build', 0, item: 'city', territory: at, pay: pay)), isNull);
+    await settle(tester);
+    expect(session.dispatch(Action('done', 0)), isNull);
+    await settle(tester);
+    // Play on (both lords by the computer's choices) until Red is handed the remote again.
+    final redAgain = find.textContaining("I'm Red");
+    for (var i = 0; i < 200 && redAgain.evaluate().isEmpty; i++) {
+      if (find.text('The harvest comes in, land by land.').evaluate().isNotEmpty) {
+        // Nobody plays while the harvest comes in.
+      } else if (find.textContaining("I'm Blue").evaluate().isNotEmpty) {
+        await key(tester, LogicalKeyboardKey.select);
+      } else {
+        final st = session.state;
+        for (final p in actors(st).where((p) => p >= 0)) {
+          final a = chooseAction(st, p);
+          if (a == null || session.dispatch(a) != null) session.dispatch(st.phase == 'trade' ? Action('ready', p, ready: true) : Action('done', p));
+          break;
+        }
+      }
+      await settle(tester, 100);
+    }
+    expect(redAgain, findsOneWidget);
+    String plain(Widget w) => w is RichText ? w.text.toPlainText() : '';
+    expect(find.byWidgetPredicate((w) => plain(w).contains('you built a city')), findsNothing);
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
+  testWidgets('production comes in one good at a time, before the remote is passed', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 3,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'HARVEST',
+      map: MapChoice(size: 'small'),
+    );
+    final s = gameAt(settings, 2, (s) => s.year >= 2 && s.phase == 'development');
+    s.players[1].ai = false;
+    final session = Session(s);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 300);
+    // Both lords finish building: production follows.
+    final before = session.state.log.length;
+    for (var i = 0; i < 4 && session.state.phase == 'development'; i++) {
+      session.dispatch(Action('done', currentPlayer(session.state)));
+    }
+    await settle(tester, 300);
+    final steps = harvestSteps(session.state.log.sublist(before), session.state.order);
+    expect(steps.length, greaterThan(3));
+    final names = territoryNames(hashSeed(settings.seed), session.state.territories.length);
+    const show = 'The harvest comes in, land by land.';
+    // Each land has its own turn, one after another.
+    for (var i = 0; i < 3; i++) {
+      expect(find.text(show), findsOneWidget);
+      expect(find.text(names[steps[i].i('territory')]), findsWidgets);
+      expect(find.textContaining("I'm "), findsNothing);
+      if (i == 2) await shot('10-harvest');
+      await settle(tester, harvestStepMs.round());
+    }
+    // OK skips the rest.
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester, 300);
+    expect(find.text(show), findsNothing);
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
+  testWidgets('a new stockpile is placed like a move, and not offered to move again', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 2,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'SHIPKID',
+      map: MapChoice(size: 'small'),
+    );
+    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
+    s.players[0].stockpile = -1; // captured
+    s.players[0].stock = Stock(3, 1, 1, 2);
+    final session = Session(s);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    expect(find.textContaining('place your stockpile'), findsOneWidget);
+    // OK on a land of Red's only chooses it.
+    final names = territoryNames(hashSeed(s.settings.seed), s.territories.length);
+    for (var i = 0; i < 40 && find.textContaining('Place it in').evaluate().isEmpty; i++) {
+      final on = territoriesOf(s, 0).where((t) => find.textContaining(names[t]).evaluate().isNotEmpty);
+      if (on.isNotEmpty) {
+        await key(tester, LogicalKeyboardKey.select);
+        await settle(tester);
+        break;
+      }
+      await key(tester, i % 8 < 4 ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowDown);
+      await settle(tester, 50);
+    }
+    expect(find.textContaining('Place it in'), findsOneWidget);
+    expect(find.text('Choose another land'), findsOneWidget);
+    expect(session.state.players[0].stockpile, -1);
+    await key(tester, LogicalKeyboardKey.select); // Place it
+    await settle(tester);
+    expect(session.state.players[0].stockpile, greaterThanOrEqualTo(0));
+    // Back at shipment, with nothing offering to move it again.
+    expect(find.text('End shipment'), findsOneWidget);
+    expect(find.text('Move stockpile'), findsNothing);
+    expect(find.textContaining('Your stockpile is now in'), findsOneWidget);
+    await shot('11-placed');
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
+  testWidgets('leaving a game offers to save it; a new game asks about the unsaved one', (tester) async {
+    tvScreen(tester);
+    await tester.pumpWidget(const ConquestApp());
+    await settle(tester);
+
+    Future<void> startGame() async {
+      await key(tester, LogicalKeyboardKey.select); // Start the game
+      await settle(tester, 600);
+    }
+
+    Future<void> leaveGame() async {
+      for (var i = 0; i < 4 && find.text('Leave this game').evaluate().isEmpty; i++) {
+        await key(tester, LogicalKeyboardKey.escape);
+        await settle(tester);
+      }
+      // At the bottom of the menu, past every setting: pressed directly.
+      tester.widget<TvButton>(find.widgetWithText(TvButton, 'Leave this game')).onPressed!();
+      await settle(tester);
+    }
+
+    // A first game, saved under the name offered.
+    await key(tester, LogicalKeyboardKey.select); // New game
+    await settle(tester);
+    await startGame();
+    await leaveGame();
+    expect(find.text('Save this game?'), findsOneWidget);
+    await shot('saves-1-leaving');
+    await key(tester, LogicalKeyboardKey.select); // Save as "..."
+    await settle(tester);
+    final first = Store.games().single;
+    expect(first.named, isTrue);
+    expect(find.text('Continue "${first.name}"'), findsOneWidget);
+
+    // A second game, left without saving: still there to continue.
+    await key(tester, LogicalKeyboardKey.arrowDown); // New game (asks nothing: the first is saved)
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    await startGame();
+    await leaveGame();
+    await key(tester, LogicalKeyboardKey.arrowDown, 2); // Leave without saving
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(Store.games(), hasLength(2));
+    expect(find.text('Saved games (2)'), findsOneWidget);
+    await shot('saves-2-title');
+
+    // A third game asks about the unsaved second one; discarding it needs a yes.
+    await key(tester, LogicalKeyboardKey.arrowDown, 2); // New game
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.text('Save the game in progress first?'), findsOneWidget);
+    await shot('saves-3-replacing');
+    await key(tester, LogicalKeyboardKey.arrowDown, 2); // Discard it
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.textContaining('Discard this game?'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.arrowDown); // past "Keep it"
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(Store.games(), [isA<SavedGame>().having((g) => g.id, 'id', first.id)]);
+
+    // Back on the title (Back from setup), naming a new unsaved game by hand.
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    await startGame();
+    await leaveGame();
+    await key(tester, LogicalKeyboardKey.arrowDown); // Save with another name
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    await tester.enterText(find.byType(EditableText), 'Test night');
+    await settle(tester);
+    await shot('saves-4-naming');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(Store.games().map((g) => g.name), contains('Test night'));
+    await key(tester, LogicalKeyboardKey.arrowDown); // Saved games (2)
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    await shot('saves-5-list');
+  });
+}

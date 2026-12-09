@@ -1,0 +1,306 @@
+// Title and new-game screens: every setting is a spinner (left and right),
+// with a live preview of the map these settings give.
+
+import 'package:flutter/widgets.dart' hide Action;
+
+import '../engine/rules.dart';
+import '../engine/types.dart';
+import 'icons.dart';
+import 'map_view.dart';
+import 'saves_screen.dart';
+import 'store.dart';
+import 'widgets.dart';
+
+const levelNames = {1: 'Beginner', 2: 'Intermediate', 3: 'Advanced', 4: 'Expert'};
+const levelHelp = {
+  1: 'Only gold and horses, and no trading. Great for a first game.',
+  2: 'All five resources: gold, iron, coal, timber and horses.',
+  3: 'Adds boats, so lords can cross the water.',
+  4: 'Weapons, horses and boats can also be moved during shipment.',
+};
+
+/// The rules a game was set up with, as label and value, worded as on the setup screen.
+List<(String, String)> settingsRows(Settings s) => [
+  ('Level', levelNames[s.level]!),
+  ('Cities to win', '${s.citiesToWin}'),
+  ('Chance', const {'low': 'Low', 'medium': 'Medium', 'high': 'High'}[s.chance]!),
+  ('Resources', const {'low': 'Scarce', 'medium': 'Normal', 'high': 'Plentiful'}[s.abundance]!),
+  ('Lands', s.selection == 'pick' ? 'Take turns' : 'Deal'),
+  (
+    'World',
+    s.map.kind == 'classic'
+        ? 'Classic'
+        : '${const {'small': 'Small', 'medium': 'Medium', 'large': 'Large'}[s.map.size]}, ${const {'low': 'little', 'medium': 'some', 'high': 'lots of'}[s.map.water]} water',
+  ),
+];
+
+class TitleScreen extends StatelessWidget {
+  /// Saved games, most recently played first.
+  final List<SavedGame> games;
+  final void Function(SavedGame) onOpen;
+  final VoidCallback onGames, onNew, onRules, onJoin;
+  final FocusNode? rulesFocus;
+  const TitleScreen({
+    super.key,
+    required this.games,
+    required this.onOpen,
+    required this.onGames,
+    required this.onNew,
+    required this.onRules,
+    required this.onJoin,
+    this.rulesFocus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final latest = games.firstOrNull;
+    return Center(
+      child: SizedBox(
+        width: fitWidth(context, 460),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Center(child: GameIcon('city', size: 64, color: accent)),
+            const SizedBox(height: 8),
+            const Text(
+              'Conquest',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1),
+            ),
+            const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
+            const SizedBox(height: 30),
+            if (latest != null) ...[
+              TvButton(
+                'Continue "${latest.name}"',
+                sub: describeGame(latest),
+                dots: humanDots(latest),
+                primary: true,
+                autofocus: true,
+                onPressed: () => onOpen(latest),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
+            TvButton('New game', primary: latest == null, autofocus: latest == null, onPressed: onNew),
+            const SizedBox(height: 12),
+            TvButton('Join a game', sub: 'Hosted on another device', onPressed: onJoin),
+            const SizedBox(height: 12),
+            TvButton('How to play', focusNode: rulesFocus, onPressed: onRules),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SetupScreen extends StatefulWidget {
+  final Lobby lobby;
+  final void Function(Lobby) onStart;
+  final VoidCallback onBack;
+  const SetupScreen({super.key, required this.lobby, required this.onStart, required this.onBack});
+  @override
+  State<SetupScreen> createState() => _SetupScreenState();
+}
+
+class _SetupScreenState extends State<SetupScreen> {
+  late Lobby lobby = widget.lobby;
+  String _previewKey = '';
+  GameState? _preview;
+
+  Settings get s => lobby.settings;
+
+  void _change(void Function() f) {
+    setState(f);
+    // The classic map has islands, so it needs boats.
+    if (s.map.kind == 'classic' && s.level < 3) s.level = 3;
+    Store.saveLobby(lobby);
+  }
+
+  GameState _previewState() {
+    final key = '${s.seed}:${s.level}:${s.map.kind}:${s.map.size}:${s.map.water}:${s.abundance}';
+    if (key != _previewKey || _preview == null) {
+      _previewKey = key;
+      final (map, sites) = previewMap(s);
+      _preview = GameState(
+        settings: s.copy(),
+        map: map,
+        seed: 0,
+        players: [],
+        territories: [for (final site in sites) TerritoryState(site: site)],
+        order: [],
+      );
+    }
+    return _preview!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final players = lobby.players;
+    final humans = players.where((p) => !p.ai).length;
+    final canStart = players.length >= 2;
+    final mapValue = s.map.kind == 'classic' ? 'classic' : s.map.size;
+    final settings = FocusTraversalGroup(
+      // Inner padding leaves room for the focused row's ring, which grows a little.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'New game',
+              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: textColor),
+            ),
+            const SizedBox(height: 12),
+            TvButton(
+              canStart ? 'Start the game' : 'Choose at least two lords',
+              primary: true,
+              autofocus: true,
+              onPressed: canStart ? () => widget.onStart(lobby) : null,
+            ),
+            const SizedBox(height: 16),
+            const Text('LORDS', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
+            const SizedBox(height: 6),
+            for (var i = 0; i < lobby.slots.length; i++) ...[
+              TvSpinner<String>(
+                label: colors[i].name,
+                dot: lordFill(i),
+                values: const ['person', 'computer', 'off'],
+                value: lobby.slots[i] == null ? 'off' : (lobby.slots[i]!.ai ? 'computer' : 'person'),
+                show: (v) => const {'person': 'Person', 'computer': 'Computer', 'off': '—'}[v]!,
+                onChanged: (v) => _change(() => lobby.slots[i] = v == 'off' ? null : PlayerSetup(colors[i].name, i, v == 'computer')),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Text(humans > 1 ? 'Everyone shares the TV and passes the remote.' : 'Computer lords fill the other seats.', style: tSmall),
+            const SizedBox(height: 16),
+            const Text('RULES', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
+            const SizedBox(height: 6),
+            TvSpinner<int>(
+              label: 'Level',
+              values: const [1, 2, 3, 4],
+              value: s.level,
+              help: levelHelp[s.level],
+              show: (v) => levelNames[v]!,
+              onChanged: (v) => _change(() {
+                s.level = v;
+                if (v < 3 && s.map.kind == 'classic') s.map.kind = 'random';
+              }),
+            ),
+            const SizedBox(height: 6),
+            TvSpinner<String>(
+              label: 'Chance',
+              values: const ['low', 'medium', 'high'],
+              value: s.chance,
+              help: const {'low': 'The stronger side always wins.', 'medium': 'Ties are a coin toss.', 'high': 'Long shots can win.'}[s.chance],
+              show: (v) => const {'low': 'Low', 'medium': 'Medium', 'high': 'High'}[v]!,
+              onChanged: (v) => _change(() => s.chance = v),
+            ),
+            const SizedBox(height: 6),
+            TvSpinner<int>(
+              label: 'Cities to win',
+              values: const [3, 4, 5, 6],
+              value: s.citiesToWin,
+              show: (v) => '$v',
+              onChanged: (v) => _change(() => s.citiesToWin = v),
+            ),
+            const SizedBox(height: 6),
+            TvSpinner<String>(
+              label: 'Resources',
+              values: const ['low', 'medium', 'high'],
+              value: s.abundance,
+              show: (v) => const {'low': 'Scarce', 'medium': 'Normal', 'high': 'Plentiful'}[v]!,
+              onChanged: (v) => _change(() => s.abundance = v),
+            ),
+            const SizedBox(height: 6),
+            TvSpinner<String>(
+              label: 'Lands',
+              values: const ['pick', 'deal'],
+              value: s.selection,
+              help: s.selection == 'pick' ? 'Lords take turns claiming lands.' : 'Dealt out fairly at random.',
+              show: (v) => v == 'pick' ? 'Take turns' : 'Deal',
+              onChanged: (v) => _change(() => s.selection = v),
+            ),
+            const SizedBox(height: 16),
+            const Text('MAP', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
+            const SizedBox(height: 6),
+            TvSpinner<String>(
+              label: 'World',
+              values: const ['small', 'medium', 'large', 'classic'],
+              value: mapValue,
+              help: mapValue == 'classic' ? 'The hand-drawn map from 2010. Needs boats (Advanced+).' : null,
+              show: (v) => const {'small': 'Small', 'medium': 'Medium', 'large': 'Large', 'classic': 'Classic'}[v]!,
+              onChanged: (v) => _change(() {
+                if (v == 'classic') {
+                  s.map.kind = 'classic';
+                } else {
+                  s.map.kind = 'random';
+                  s.map.size = v;
+                }
+              }),
+            ),
+            const SizedBox(height: 6),
+            if (s.map.kind == 'random') ...[
+              TvSpinner<String>(
+                label: 'Water',
+                values: const ['low', 'medium', 'high'],
+                value: s.map.water,
+                show: (v) => const {'low': 'Little', 'medium': 'Some', 'high': 'Lots'}[v]!,
+                onChanged: (v) => _change(() => s.map.water = v),
+              ),
+              const SizedBox(height: 6),
+              TvButton('Draw another map', onPressed: () => _change(() => s.seed = randomSeed())),
+              const SizedBox(height: 6),
+            ],
+            const SizedBox(height: 10),
+            const Text('SOUND', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
+            const SizedBox(height: 6),
+            const SoundSettings(),
+            const SizedBox(height: 6),
+            const MusicSettings(),
+            const SpeedSettings(),
+            if (desktop) const HoverSettings(),
+            TvButton('Back', onPressed: widget.onBack),
+          ],
+        ),
+      ),
+    );
+    final preview = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: MapView(state: _previewState(), interactive: false)),
+        const SizedBox(height: 8),
+        Text(
+          'Map ${s.seed} · ${_previewState().territories.length} lands · ${levelNames[s.level]} · ${s.citiesToWin} cities to win',
+          textAlign: TextAlign.center,
+          style: tMuted,
+        ),
+      ],
+    );
+    if (isPortrait(context)) {
+      // Held upright: the map's preview above the settings.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: 200, child: preview),
+            const SizedBox(height: 4),
+            Expanded(child: settings),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 8, 36, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(width: 424, child: settings),
+          const SizedBox(width: 28),
+          Expanded(child: preview),
+        ],
+      ),
+    );
+  }
+}

@@ -154,3 +154,7 @@ Each is one page of Markdown. Read it before the work it's about, not all of the
   game still runs (without network games). `src/net/net.ts` types the parts of it that it uses.
 - It must keep running on an iPad mini 4 (Safari 15.8): no syntax or APIs newer than that without a fallback.
 - `legacy/` is the 2010 prototype, served as-is and left out of the service worker's download.
+- `tv/` is a Flutter (Dart) port for Android TV, iPad and macOS, not served at all (`exclude` in revision-config.json). Its engine is a
+  line-by-line port of `src/engine/` and must keep playing identically: after changing the rules or the computer lords,
+  port the change to `tv/lib/engine/`, regenerate `tv/test/parity_expected.json` with `node tv/tool/parity.ts`, and run
+  `flutter test` in `tv/`.

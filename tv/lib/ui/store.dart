@@ -1,0 +1,255 @@
+// Saved lobby (players and settings) and saved games. Every game saves itself
+// after each move, so it survives the TV going to sleep or the app being
+// closed. A game the players haven't named is "not saved": there is at most
+// one, and starting another game asks what to do with it first.
+
+import 'dart:convert';
+import 'dart:io' show Platform;
+import 'dart:math' show Random;
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../engine/names.dart';
+import '../engine/rng.dart';
+import '../engine/rules.dart';
+import '../engine/types.dart';
+
+class Lobby {
+  Settings settings;
+
+  /// One slot per color: null when that lord is not playing.
+  List<PlayerSetup?> slots;
+  Lobby(this.settings, this.slots);
+
+  List<PlayerSetup> get players => [for (final p in slots) ?p];
+
+  static Lobby fresh() => Lobby(defaultSettings(), [
+    for (var i = 0; i < colors.length; i++) i == 0 ? PlayerSetup('Red', 0, false) : (i < 3 ? PlayerSetup(colors[i].name, i, true) : null),
+  ]);
+
+  Map<String, Object?> toJson() => {
+    'settings': settings.toJson(),
+    'slots': [for (final p in slots) p?.toJson()],
+  };
+  factory Lobby.fromJson(Map<String, dynamic> j) {
+    final settings = Settings.fromJson(j['settings'] as Map<String, dynamic>)..seed = randomSeed();
+    final slots = [for (final p in j['slots'] as List) p == null ? null : PlayerSetup.fromJson(p as Map<String, dynamic>)];
+    return Lobby(settings, slots);
+  }
+}
+
+class Store {
+  static SharedPreferences? _prefs;
+  static Future<void> init() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      _migrate();
+    } catch (_) {
+      // Without storage the game still runs; it just isn't saved.
+    }
+  }
+
+  static Lobby loadLobby() {
+    try {
+      final raw = _prefs?.getString('lobby');
+      if (raw != null) {
+        final l = Lobby.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        if (l.players.length >= 2 && l.slots.length == colors.length) return l;
+      }
+    } catch (_) {}
+    return Lobby.fresh();
+  }
+
+  static void saveLobby(Lobby l) => _prefs?.setString('lobby', jsonEncode(l.toJson()));
+
+  /// Saved games, most recently played first.
+  static List<SavedGame> games() {
+    try {
+      final raw = _prefs?.getString('games');
+      if (raw == null) return [];
+      return [for (final g in jsonDecode(raw) as List) SavedGame.fromJson(g as Map<String, dynamic>)]..sort((a, b) => b.played.compareTo(a.played));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static void _setGames(List<SavedGame> games) => _prefs?.setString('games', jsonEncode([for (final g in games) g.toJson()]));
+
+  /// The game nobody has named yet, if there is one.
+  static SavedGame? get unsaved => games().where((g) => !g.named).firstOrNull;
+
+  static GameState? loadGame(String id) {
+    try {
+      final raw = _prefs?.getString('game:$id');
+      if (raw == null) return null;
+      final s = GameState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      return s.phase == 'over' ? null : s;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Keeps a new game, not saved yet, in place of any earlier unsaved one.
+  static String newGame(GameState s) {
+    final id = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    for (final g in games().where((g) => !g.named)) {
+      deleteGame(g.id);
+    }
+    saveGame(id, s);
+    return id;
+  }
+
+  /// Saves a game's latest state; a finished game is let go.
+  static void saveGame(String id, GameState s) {
+    if (s.phase == 'over') return deleteGame(id);
+    final all = games();
+    final old = all.where((g) => g.id == id).firstOrNull;
+    final taken = {
+      for (final g in all)
+        if (g.id != id) g.name,
+    };
+    final g = SavedGame(
+      id: id,
+      name: old != null && old.named ? old.name : autoName(s, taken),
+      named: old?.named ?? false,
+      played: DateTime.now().millisecondsSinceEpoch,
+      year: s.year,
+      humans: [
+        for (final p in s.players)
+          if (!p.ai) p.color,
+      ],
+    );
+    _prefs?.setString('game:$id', jsonEncode(s.toJson()));
+    _setGames([g, ...all.where((g) => g.id != id)]);
+  }
+
+  /// Names a game, which makes it saved.
+  static void nameGame(String id, String name) {
+    final all = games();
+    for (final g in all) {
+      if (g.id == id) {
+        g.name = name.trim().isEmpty ? g.name : name.trim();
+        g.named = true;
+      }
+    }
+    _setGames(all);
+  }
+
+  static void deleteGame(String id) {
+    _prefs?.remove('game:$id');
+    _setGames(games().where((g) => g.id != id).toList());
+  }
+
+  /// The single game saved before there was a list becomes the unsaved game.
+  static void _migrate() {
+    final raw = _prefs?.getString('game');
+    if (raw == null) return;
+    try {
+      final s = GameState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      if (s.phase != 'over') newGame(s);
+    } catch (_) {}
+    _prefs?.remove('game');
+  }
+
+  /// Whether a mouse's hover counts (off: the mouse acts like a finger).
+  static bool get hover => _prefs?.getBool('hover') ?? true;
+  static set hover(bool v) => _prefs?.setBool('hover', v);
+
+  /// How quickly computer lords move: 'slow', 'normal' or 'fast'.
+  /// This device, in network games: an id kept for good, and a name others see.
+  static String get deviceId {
+    final saved = _prefs?.getString('deviceId');
+    if (saved != null) return saved;
+    final r = Random();
+    final id = String.fromCharCodes([for (var i = 0; i < 12; i++) 'abcdefghijkmnpqrstuvwxyz23456789'.codeUnitAt(r.nextInt(32))]);
+    _prefs?.setString('deviceId', id);
+    return id;
+  }
+
+  static String get deviceName =>
+      _prefs?.getString('deviceName') ??
+      (Platform.isIOS
+          ? 'iPad'
+          : Platform.isMacOS
+          ? 'Mac'
+          : 'TV');
+  static set deviceName(String v) => _prefs?.setString('deviceName', v);
+
+  /// The last game code typed in, to offer again.
+  static String get lastCode => _prefs?.getString('lastCode') ?? '';
+  static set lastCode(String v) => _prefs?.setString('lastCode', v);
+
+  static String get speed => _prefs?.getString('speed') ?? 'normal';
+  static set speed(String v) => _prefs?.setString('speed', v);
+}
+
+/// What the list of saved games shows about each, without loading it.
+class SavedGame {
+  final String id;
+  String name;
+  bool named;
+
+  /// When it was last played, in milliseconds since 1970.
+  final int played;
+  final int year;
+
+  /// The colors of the lords played by people.
+  final List<int> humans;
+  SavedGame({required this.id, required this.name, required this.named, required this.played, required this.year, required this.humans});
+
+  Map<String, Object?> toJson() => {'id': id, 'name': name, 'named': named, 'played': played, 'year': year, 'humans': humans};
+  factory SavedGame.fromJson(Map<String, dynamic> j) => SavedGame(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    named: j['named'] as bool,
+    played: j['played'] as int,
+    year: j['year'] as int,
+    humans: List<int>.from(j['humans'] as List),
+  );
+}
+
+const _templates = [
+  'The Siege of {}',
+  'Battle for {}',
+  'The {} Campaign',
+  'The Fall of {}',
+  'Storm over {}',
+  'The Road to {}',
+  'Winter at {}',
+  'The {} Gambit',
+  'The Crown of {}',
+  'The {} Uprising',
+  'Banners over {}',
+  'The Last Stand at {}',
+];
+
+/// A name for a game from one of its lands, preferring cities of the lords
+/// played by people, then their lands, then any; not one of the [taken] names.
+String autoName(GameState s, Set<String> taken) {
+  final names = territoryNames(hashSeed(s.settings.seed), s.territories.length);
+  final human = {
+    for (final p in s.players)
+      if (!p.ai) p.id,
+  };
+  final t = s.territories;
+  var lands = [
+    for (var i = 0; i < t.length; i++)
+      if (t[i].city && human.contains(t[i].owner)) i,
+  ];
+  if (lands.isEmpty) {
+    lands = [
+      for (var i = 0; i < t.length; i++)
+        if (human.contains(t[i].owner)) i,
+    ];
+  }
+  if (lands.isEmpty) {
+    lands = [for (var i = 0; i < t.length; i++) i];
+  }
+  final h = hashSeed(s.settings.seed);
+  final base = _templates[h % _templates.length].replaceAll('{}', names[lands[(h ~/ _templates.length) % lands.length]]);
+  var name = base;
+  for (var n = 2; taken.contains(name); n++) {
+    name = '$base ${const ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'].elementAtOrNull(n - 2) ?? n}';
+  }
+  return name;
+}

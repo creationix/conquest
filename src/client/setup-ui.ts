@@ -181,7 +181,7 @@ interface SetupOptions {
 }
 
 const LEVELS: { v: Level; label: string; help: string }[] = [
-  { v: 1, label: 'Beginner', help: 'Only gold and horses. Great for a first game.' },
+  { v: 1, label: 'Beginner', help: 'Only gold and horses, and no trading. Great for a first game.' },
   { v: 2, label: 'Intermediate', help: 'All five resources: gold, iron, coal, timber and horses.' },
   { v: 3, label: 'Advanced', help: 'Adds boats, so lords can cross the water.' },
   { v: 4, label: 'Expert', help: 'Weapons, horses and boats can also be moved during shipment.' },

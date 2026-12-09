@@ -373,7 +373,8 @@ function beginPhase(s: GameState, phase: Phase): void {
       return;
     }
     case 'trade': {
-      if (alive(s).length < 3) return nextPhase(s);
+      // Two lords have no one else to deal with; at Beginner, gold is the only good.
+      if (alive(s).length < 3 || s.settings.level === 1) return nextPhase(s);
       if (chanceSkip(s, phase)) {
         emit(s, { kind: 'phase', phase, skipped: true });
         return nextPhase(s);
