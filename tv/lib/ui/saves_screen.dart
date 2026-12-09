@@ -25,10 +25,12 @@ String playedWhen(int ms, {DateTime? now}) {
 
 List<Color> humanDots(SavedGame g) => [for (final c in g.humans) lordFill(c)];
 
-Widget _page(List<Widget> children, {double width = 460}) => Center(
-  child: SizedBox(
-    width: width,
-    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+Widget _page(List<Widget> children, {double width = 460}) => Builder(
+  builder: (context) => Center(
+    child: SizedBox(
+      width: fitWidth(context, width),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    ),
   ),
 );
 

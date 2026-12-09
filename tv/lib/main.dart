@@ -8,7 +8,13 @@ import 'package:flutter/widgets.dart' hide Action;
 
 import 'engine/rules.dart';
 import 'engine/types.dart';
+import 'net/net_game.dart';
+import 'net/relay.dart';
+import 'net/ws_relay.dart';
 import 'ui/game_screen.dart';
+import 'ui/join_screen.dart';
+import 'ui/net_session.dart';
+import 'ui/perf.dart';
 import 'ui/rules_view.dart';
 import 'ui/saves_screen.dart';
 import 'ui/session.dart';
@@ -23,6 +29,7 @@ Future<void> main() async {
   await Store.init();
   await Sound.init();
   InputMode.init();
+  Perf.start();
   runApp(const ConquestApp());
 }
 
@@ -46,9 +53,11 @@ class ConquestApp extends StatelessWidget {
 
 /// Lays the game out on a 960x540 screen (a 1080p TV at 2x) and scales it to
 /// fit the window, letterboxed. On a TV that is exactly 1:1; on a Mac any
-/// window size shows the same game, bigger or smaller.
+/// window size shows the same game, bigger or smaller. Held upright (a phone
+/// in portrait), it is laid out 440 wide and as tall as the screen's shape.
 class DesignScale extends StatelessWidget {
-  static const design = Size(960, 540);
+  static const landscape = Size(960, 540);
+  static const portraitWidth = 440.0;
   final Widget child;
   const DesignScale({super.key, required this.child});
 
@@ -57,6 +66,7 @@ class DesignScale extends StatelessWidget {
     final mq = MediaQuery.of(context);
     final size = mq.size;
     if (size.isEmpty) return child;
+    final design = size.height > size.width ? Size(portraitWidth, portraitWidth * size.height / size.width) : landscape;
     final scale = math.min(size.width / design.width, size.height / design.height);
     // Within 2% of the design (a TV): leave it untouched.
     if ((scale - 1).abs() < 0.02) return child;
@@ -82,7 +92,7 @@ class DesignScale extends StatelessWidget {
   }
 }
 
-enum _Screen { title, games, setup, game, leaving, replacing }
+enum _Screen { title, games, setup, game, leaving, replacing, join }
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -101,11 +111,28 @@ class _HomeState extends State<Home> {
   SavedGame? _prompted;
   final _promptKey = GlobalKey<SavePromptState>();
   final _gamesKey = GlobalKey<SavedGamesScreenState>();
+  final _joinKey = GlobalKey<JoinScreenState>();
 
   /// Back to the title with focus where it was, not lost with the rules.
   void _closeRules() {
     setState(() => _rules = false);
     WidgetsBinding.instance.addPostFrameCallback((_) => _rulesButton.requestFocus());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (perfDemo) {
+      // Profiling: seven computer lords on a large map, not saved.
+      final settings = Settings(
+        level: 4,
+        selection: 'deal',
+        seed: randomSeed(),
+        map: MapChoice(size: 'large'),
+      );
+      _session = Session(createGame(settings, [for (var i = 0; i < 7; i++) PlayerSetup(colors[i].name, i, !(perfIdle && i == 0))]));
+      _screen = _Screen.game;
+    }
   }
 
   @override
@@ -138,8 +165,37 @@ class _HomeState extends State<Home> {
     });
   }
 
+  /// Host the game in progress online, under a code others join with.
+  Future<String?> _online() async {
+    final s = _session;
+    if (s == null || s is NetSession) return null;
+    try {
+      final net = await NetGame.hostGame(WsRelay.conquest, Store.deviceId, Store.deviceName, s.state);
+      if (!mounted || !identical(_session, s)) {
+        net.end();
+        return null;
+      }
+      s.dispose();
+      setState(() => _session = NetSession(net, id: s.id));
+      return null;
+    } on RelayError catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Play a game hosted on another device.
+  void _joined(NetGame net) {
+    _session?.dispose();
+    setState(() {
+      _session = NetSession(net);
+      _screen = _Screen.game;
+    });
+  }
+
   /// Leaving a game that isn't saved asks whether to save it.
   void _exit() {
+    // Online, this device's lords go to the computer (a host hands hosting on).
+    if (_session case final NetSession n) n.net.leave();
     final id = _session?.id;
     _session?.dispose();
     final game = Store.games().where((g) => g.id == id).firstOrNull;
@@ -188,6 +244,7 @@ class _HomeState extends State<Home> {
                   onGames: () => setState(() => _screen = _Screen.games),
                   onNew: _new,
                   onRules: () => setState(() => _rules = true),
+                  onJoin: () => setState(() => _screen = _Screen.join),
                   rulesFocus: _rulesButton,
                 ),
               ),
@@ -257,8 +314,17 @@ class _HomeState extends State<Home> {
             onBack: _title,
           ),
         );
+      case _Screen.join:
+        body = PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _joinKey.currentState?.back();
+          },
+          child: JoinScreen(key: _joinKey, onPlay: _joined, onBack: _title),
+        );
       case _Screen.game:
-        body = GameScreen(key: ObjectKey(_session), session: _session!, onExit: _exit, onRematch: _rematch);
+        final s = _session!;
+        body = GameScreen(key: ObjectKey(s), session: s, onExit: _exit, onRematch: _rematch, onOnline: s.id != null && s is! NetSession ? _online : null);
     }
     return DecoratedBox(
       decoration: const BoxDecoration(

@@ -30,14 +30,24 @@ Widget gameApp(Session session) => framed(
     color: accent,
     debugShowCheckedModeBanner: false,
     textStyle: const TextStyle(fontFamily: 'Roboto', color: textColor, fontSize: 15),
-    builder: (context, _) => DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(center: Alignment(0.4, -0.75), radius: 1.3, colors: [Color(0xff174452), bg]),
+    // Scaled as the app is, so a phone held upright gets its own layout.
+    builder: (context, _) => DesignScale(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(center: Alignment(0.4, -0.75), radius: 1.3, colors: [Color(0xff174452), bg]),
+        ),
+        child: GameScreen(session: session, onExit: () {}, onRematch: () {}),
       ),
-      child: GameScreen(session: session, onExit: () {}, onRematch: () {}),
     ),
   ),
 );
+
+/// A phone held upright: 1080x2400 at 2.625x.
+void phoneScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 2.625;
+  addTearDown(tester.view.reset);
+}
 
 const _names = ['Red', 'Blue', 'Green', 'Yellow', 'Purple', 'Orange', 'Teal'];
 
@@ -74,6 +84,47 @@ void main() {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     await Store.init();
+  });
+
+  testWidgets('held upright on a phone', (tester) async {
+    phoneScreen(tester);
+    InputMode.keyboard.value = false;
+    InputMode.touch.value = true;
+    addTearDown(() {
+      InputMode.keyboard.value = true;
+      InputMode.touch.value = false;
+    });
+    await tester.pumpWidget(framed(const ConquestApp()));
+    await settle(tester);
+    await snap(tester, 'p1-title');
+    await tester.tap(find.text('New game'));
+    await settle(tester);
+    await snap(tester, 'p2-setup');
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 1000);
+
+    final st = Settings(
+      level: 4,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'BOATS9',
+      map: MapChoice(size: 'medium', water: 'high'),
+    );
+    var session = await show(tester, play(st, 4, (s) => s.phase == 'production' && s.placing.contains(0)));
+    await snap(tester, 'p3-place');
+    await done(tester, session);
+    final dev = play(st, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0 && affordable(s, 0).length >= 2);
+    dev.players[0].stock = Stock(9, 3, 3, 6);
+    session = await show(tester, dev);
+    await snap(tester, 'p4-develop');
+    await tester.tap(find.text('Build something'));
+    await settle(tester);
+    await snap(tester, 'p5-develop-where');
+    await done(tester, session);
+    session = await show(tester, play(st, 4, (s) => s.phase == 'conquest' && currentPlayer(s) == 0 && s.year >= 2));
+    await snap(tester, 'p6-conquest');
+    await done(tester, session);
   });
 
   testWidgets('menus', (tester) async {

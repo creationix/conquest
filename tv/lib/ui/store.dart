@@ -4,6 +4,8 @@
 // one, and starting another game asks what to do with it first.
 
 import 'dart:convert';
+import 'dart:io' show Platform;
+import 'dart:math' show Random;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -154,6 +156,29 @@ class Store {
   static set hover(bool v) => _prefs?.setBool('hover', v);
 
   /// How quickly computer lords move: 'slow', 'normal' or 'fast'.
+  /// This device, in network games: an id kept for good, and a name others see.
+  static String get deviceId {
+    final saved = _prefs?.getString('deviceId');
+    if (saved != null) return saved;
+    final r = Random();
+    final id = String.fromCharCodes([for (var i = 0; i < 12; i++) 'abcdefghijkmnpqrstuvwxyz23456789'.codeUnitAt(r.nextInt(32))]);
+    _prefs?.setString('deviceId', id);
+    return id;
+  }
+
+  static String get deviceName =>
+      _prefs?.getString('deviceName') ??
+      (Platform.isIOS
+          ? 'iPad'
+          : Platform.isMacOS
+          ? 'Mac'
+          : 'TV');
+  static set deviceName(String v) => _prefs?.setString('deviceName', v);
+
+  /// The last game code typed in, to offer again.
+  static String get lastCode => _prefs?.getString('lastCode') ?? '';
+  static set lastCode(String v) => _prefs?.setString('lastCode', v);
+
   static String get speed => _prefs?.getString('speed') ?? 'normal';
   static set speed(String v) => _prefs?.setString('speed', v);
 }

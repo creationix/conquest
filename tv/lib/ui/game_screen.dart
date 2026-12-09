@@ -16,8 +16,10 @@ import '../engine/rules.dart';
 import '../engine/types.dart';
 import 'icons.dart';
 import 'map_view.dart';
+import 'perf.dart';
 import 'sound.dart';
 import 'rules_view.dart';
+import 'net_session.dart';
 import 'session.dart';
 import 'widgets.dart';
 
@@ -81,13 +83,19 @@ class GameScreen extends StatefulWidget {
   final Session session;
   final VoidCallback onExit;
   final VoidCallback onRematch;
-  const GameScreen({super.key, required this.session, required this.onExit, required this.onRematch});
+
+  /// Host this game online, so others can join from their own devices; the
+  /// answer is what went wrong, if anything.
+  final Future<String?> Function()? onOnline;
+  const GameScreen({super.key, required this.session, required this.onExit, required this.onRematch, this.onOnline});
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
   final _map = MapController();
+  bool _goingOnline = false;
+  String? _onlineError;
   final _mapFocus = FocusNode(debugLabel: 'map');
   final _primary = FocusNode(debugLabel: 'primary');
   final _first = FocusNode(debugLabel: 'first');
@@ -217,8 +225,8 @@ class _GameScreenState extends State<GameScreen> {
   Color _color(int p) => p < 0 ? const Color(0xffd9ccab) : lordFill(_player(p).color);
   String _tname(int t) => t >= 0 && t < _names.length ? _names[t] : '?';
   String _lordName(int p) => p < 0 ? 'the locals' : _player(p).name;
-  bool _local(int p) => p >= 0 && p < s.players.length && !_player(p).ai && _player(p).alive;
-  int get _humans => s.players.where((p) => p.alive && !p.ai).length;
+  bool _local(int p) => p >= 0 && p < s.players.length && !_player(p).ai && _player(p).alive && widget.session.controls(p);
+  int get _humans => s.players.where((p) => p.alive && !p.ai && widget.session.controls(p.id)).length;
 
   void _onState() {
     final st = s;
@@ -762,6 +770,7 @@ class _GameScreenState extends State<GameScreen> {
     final act = _acting();
     _resetUi(act == null ? 'none:${s.phase}' : '${s.phase}:${s.year}:${s.turn}:${act.seat}:${act.role}');
     final handoff = _handoffSeat();
+    if (perfLog) Perf.label = '${s.phase} y${s.year}';
     _flashWanted = false;
     final panel = _harvest != null
         ? _renderHarvest()
@@ -802,19 +811,33 @@ class _GameScreenState extends State<GameScreen> {
             children: [
               ExcludeFocus(
                 excluding: overlay,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: _mapArea(panel)),
-                      const SizedBox(width: 12),
-                      SizedBox(width: 262, child: _panelBox(panel.children)),
-                    ],
-                  ),
-                ),
+                child: isPortrait(context)
+                    // Held upright: the map above, the panel under it.
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // As tall as the map needs (with its bars), the panel the rest.
+                            SizedBox(height: _portraitMapHeight(), child: _mapArea(panel)),
+                            const SizedBox(height: 8),
+                            Expanded(child: _panelBox(panel.children)),
+                          ],
+                        ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: Perf.count('mapArea', _mapArea(panel))),
+                            const SizedBox(width: 12),
+                            SizedBox(width: 262, child: Perf.count('panel', _panelBox(panel.children))),
+                          ],
+                        ),
+                      ),
               ),
-              if (_banner != null) _bannerView(_banner!),
+              if (_banner != null) Perf.count('banner', _bannerView(_banner!)),
               if (handoff != null) _handoffView(handoff.$1, handoff.$2),
               if (_gameOver && s.phase == 'over' && !_menu) _gameOverView(),
               if (_menu && !_rules) _menuView(),
@@ -826,12 +849,20 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  /// Held upright: the map's own shape at the screen's width, its bars above
+  /// and below, and never more than about two thirds of the screen.
+  double _portraitMapHeight() {
+    final size = MediaQuery.sizeOf(context);
+    final map = (size.width - 20) * s.map.height / s.map.width;
+    return math.min(size.height * 0.62, map + 110);
+  }
+
   Widget _mapArea(_Panel panel) {
     final hl = panel.hl, onPick = panel.onPick;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _topBar(),
+        Perf.count('topBar', _topBar()),
         const SizedBox(height: 6),
         Expanded(
           child: Stack(
@@ -880,6 +911,83 @@ class _GameScreenState extends State<GameScreen> {
     final phases = [if (s.year > 1) 'development', 'production', if (s.settings.level > 1) 'trade', 'shipment', 'conquest'];
     // While the harvest is shown, it is still production here.
     final phase = _harvest != null ? 'production' : s.phase;
+    final roster = Align(
+      alignment: isPortrait(context) ? Alignment.centerLeft : Alignment.centerRight,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          children: [
+            // In turn order (it shifts by one each year), so the highlight walks left to right.
+            for (final id in [
+              ...s.order,
+              for (final p in s.players)
+                if (!s.order.contains(p.id)) p.id,
+            ])
+              _rosterChip(s.players[id], id == cur || (s.phase == 'production' && s.placing.contains(id))),
+          ],
+        ),
+      ),
+    );
+    final menu = ValueListenableBuilder<bool>(
+      valueListenable: InputMode.keyboard,
+      builder: (context, keys, _) => keys
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: TvButton(
+                'Menu',
+                icon: 'menu',
+                expand: false,
+                onPressed: () => setState(() {
+                  _menu = true;
+                  widget.session.setPaused(true);
+                }),
+              ),
+            ),
+    );
+    if (isPortrait(context)) {
+      // Held upright: the lords get a row of their own, under the phase.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.phase == 'select' ? 'Before year 1' : 'Year ${s.year}', style: tSmall),
+                  Text(
+                    phaseNames[phase]!,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: accent),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 10),
+              if (s.phase != 'select' && s.phase != 'over')
+                Row(
+                  children: [
+                    for (final p in phases)
+                      Container(
+                        width: 8,
+                        height: 8,
+                        margin: const EdgeInsets.only(right: 4),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: p == phase ? accent : (phases.indexOf(p) < phases.indexOf(phase) ? muted : chip),
+                        ),
+                      ),
+                  ],
+                ),
+
+              const Spacer(),
+              menu,
+            ],
+          ),
+          const SizedBox(height: 6),
+          roster,
+        ],
+      );
+    }
     return Row(
       children: [
         Column(
@@ -905,45 +1013,11 @@ class _GameScreenState extends State<GameScreen> {
                 ),
             ],
           ),
+
         const SizedBox(width: 14),
         // With more than four lords only the acting lord's chip is named (the panel names them too).
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                children: [
-                  // In turn order (it shifts by one each year), so the highlight walks left to right.
-                  for (final id in [
-                    ...s.order,
-                    for (final p in s.players)
-                      if (!s.order.contains(p.id)) p.id,
-                  ])
-                    _rosterChip(s.players[id], id == cur || (s.phase == 'production' && s.placing.contains(id))),
-                ],
-              ),
-            ),
-          ),
-        ),
-        // With a finger or a mouse there is no Back key: the menu is a button.
-        ValueListenableBuilder<bool>(
-          valueListenable: InputMode.keyboard,
-          builder: (context, keys, _) => keys
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: TvButton(
-                    'Menu',
-                    icon: 'menu',
-                    expand: false,
-                    onPressed: () => setState(() {
-                      _menu = true;
-                      widget.session.setPaused(true);
-                    }),
-                  ),
-                ),
-        ),
+        Expanded(child: roster),
+        menu,
       ],
     );
   }
@@ -2112,18 +2186,19 @@ class _GameScreenState extends State<GameScreen> {
     }
 
     if (kind == 'stockpile') {
-      final opts = mine.where((t) => t != stock).toSet();
+      // Its own land is lit too: choosing it is another way not to move it.
+      final opts = mine.toSet();
       var shown = <int>[];
       return _pickPanel(
         seat,
         title: 'Move your stockpile',
-        hint: 'The numbers are defense; it is now in ${_tname(stock)} (${defense(s, stock)}).',
+        hint: 'The numbers are defense; it is now in ${_tname(stock)} (${defense(s, stock)}). Choose it to leave it there.',
         lands: opts,
-        confirm: (t) => t < 0 ? 'Move stockpile' : 'Move it to ${_tname(t)}',
-        onChoose: (t) => _act(Action('ship', seat, move: Move('stockpile', to: t))),
+        confirm: (t) => t < 0 ? 'Move stockpile' : (t == stock ? 'Leave it in ${_tname(t)}' : 'Move it to ${_tname(t)}'),
+        onChoose: (t) => t == stock ? toMenu() : _act(Action('ship', seat, move: Move('stockpile', to: t))),
         onBack: back,
         start: stock,
-        confirmFirst: (_) => true,
+        confirmFirst: (t) => t != stock,
         cancelLabel: "Don't move it",
         onCancel: toMenu,
         preview: (t) {
@@ -2131,8 +2206,13 @@ class _GameScreenState extends State<GameScreen> {
           shown = lit;
           return [view];
         },
-        hl: (t) =>
-            Highlight(selectable: opts, selected: [?t], marked: [...shown, stock], labels: _defenseLabels(mine), arrows: [if (t != null) (stock, t, color)]),
+        hl: (t) => Highlight(
+          selectable: opts,
+          selected: [?t],
+          marked: [...shown, stock],
+          labels: _defenseLabels(mine),
+          arrows: [if (t != null && t != stock) (stock, t, color)],
+        ),
       );
     }
 
@@ -2545,21 +2625,23 @@ class _GameScreenState extends State<GameScreen> {
     }
 
     if (target == null && _mode == 'stock') {
-      final opts = mine.where((t) => t != p.stockpile).toSet();
+      // Its own land is lit too: choosing it is another way not to move it.
+      final opts = mine.toSet();
       var shown = <int>[];
       return _pickPanel(
         seat,
         title: 'Move your stockpile',
-        hint: 'Uses one attack. The numbers are defense.',
+        hint: 'Uses one attack. The numbers are defense. Choose where it is to leave it there.',
         lands: opts,
-        confirm: (t) => t < 0 ? 'Move stockpile' : 'Move it to ${_tname(t)}',
+        confirm: (t) => t < 0 ? 'Move stockpile' : (t == p.stockpile ? 'Leave it in ${_tname(t)}' : 'Move it to ${_tname(t)}'),
         onChoose: (t) {
+          if (t == p.stockpile) return mode('menu');
           _mode = 'menu';
           _act(Action('moveStockpile', seat, territory: t));
         },
         onBack: () => mode('menu'),
         start: p.stockpile >= 0 ? p.stockpile : null,
-        confirmFirst: (_) => true,
+        confirmFirst: (t) => t != p.stockpile,
         cancelLabel: "Don't move it",
         onCancel: () => mode('menu'),
         preview: (t) {
@@ -2572,7 +2654,7 @@ class _GameScreenState extends State<GameScreen> {
           selected: [?t],
           marked: [...shown, if (p.stockpile >= 0) p.stockpile],
           labels: _defenseLabels(mine),
-          arrows: [if (t != null && p.stockpile >= 0) (p.stockpile, t, color)],
+          arrows: [if (t != null && p.stockpile >= 0 && t != p.stockpile) (p.stockpile, t, color)],
         ),
       );
     }
@@ -3077,28 +3159,72 @@ class _GameScreenState extends State<GameScreen> {
           Expanded(child: TvButton('How to play', onPressed: () => setState(() => _rules = true))),
         ],
       ),
+      if (widget.session.onlineCode case final code?) ...[
+        const SizedBox(height: 14),
+        Text('ONLINE · JOIN WITH CODE $code', style: tSmall.copyWith(letterSpacing: 1, color: accent)),
+      ] else if (widget.onOnline case final online?) ...[
+        const SizedBox(height: 10),
+        TvButton(
+          _goingOnline ? 'Going online…' : 'Play online',
+          sub: _onlineError ?? 'Others join from their own devices with a code',
+          icon: 'person',
+          onPressed: _goingOnline
+              ? null
+              : () async {
+                  setState(() {
+                    _goingOnline = true;
+                    _onlineError = null;
+                  });
+                  final err = await online();
+                  if (mounted) {
+                    setState(() {
+                      _goingOnline = false;
+                      _onlineError = err;
+                    });
+                  }
+                },
+        ),
+      ],
       const SizedBox(height: 14),
       Text('WHO PLAYS EACH LORD', style: tSmall.copyWith(letterSpacing: 1)),
       const SizedBox(height: 6),
-      // More than four lords go in two columns, so the menu still fits the screen.
-      Wrap(
-        spacing: 10,
-        runSpacing: 6,
-        children: [
-          for (final p in alive)
-            SizedBox(
-              width: alive.length > 4 ? 335 : 508,
-              child: TvSpinner<bool>(
-                label: p.name,
-                dot: lordFill(p.color),
-                values: const [false, true],
-                value: p.ai,
-                show: (ai) => ai ? 'Computer' : 'Person',
-                onChanged: (ai) => _act(Action('setAi', p.id, ai: ai)),
+      if (widget.session case final NetSession net)
+        Wrap(
+          spacing: 10,
+          runSpacing: 6,
+          children: [
+            for (final p in alive)
+              SizedBox(
+                width: alive.length > 4 ? 335 : 508,
+                child: TvButton(
+                  p.name,
+                  dots: [lordFill(p.color)],
+                  sub: net.playedBy(p.id),
+                  onPressed: () => net.controls(p.id) ? net.release(p.id) : net.take(p.id),
+                ),
               ),
-            ),
-        ],
-      ),
+          ],
+        )
+      else
+        // More than four lords go in two columns, so the menu still fits the screen.
+        Wrap(
+          spacing: 10,
+          runSpacing: 6,
+          children: [
+            for (final p in alive)
+              SizedBox(
+                width: alive.length > 4 ? 335 : 508,
+                child: TvSpinner<bool>(
+                  label: p.name,
+                  dot: lordFill(p.color),
+                  values: const [false, true],
+                  value: p.ai,
+                  show: (ai) => ai ? 'Computer' : 'Person',
+                  onChanged: (ai) => _act(Action('setAi', p.id, ai: ai)),
+                ),
+              ),
+          ],
+        ),
       const SizedBox(height: 14),
       Text('SOUND', style: tSmall.copyWith(letterSpacing: 1)),
       const SizedBox(height: 6),

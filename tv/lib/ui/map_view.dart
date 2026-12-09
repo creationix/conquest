@@ -3,6 +3,7 @@
 // Geometry is in cell units; the map is fitted to the space it is given.
 // Ported from the web version's renderer.ts.
 
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -17,6 +18,7 @@ import '../engine/types.dart';
 import 'aim.dart';
 import 'geometry.dart';
 import 'icons.dart';
+import 'perf.dart';
 import 'widgets.dart' show white, black, InputMode, arrowOf;
 
 const _neutralFill = Color(0xffd9ccab);
@@ -82,9 +84,12 @@ Color shade(Color c, double amount) {
 }
 
 class _Anim {
-  final double start, duration;
+  /// Set on the first frame after it is added: [delay] after that frame.
+  double? start;
+  final double delay, duration;
+  String kind = '';
   final void Function(Canvas c, _View v, double t) draw;
-  _Anim(this.start, this.duration, this.draw);
+  _Anim(this.delay, this.duration, this.draw);
 }
 
 /// Maps cell coordinates to the screen.
@@ -96,9 +101,40 @@ class _View {
 }
 
 /// Animations and the victory sweep, driven by the game screen.
+/// Whether this screen keeps up with the map moving at 60 frames a second.
+/// Some TVs top out near 40, whatever is drawn, and unevenly: there, once
+/// most of the first 90 such frames have been late, the map moves at a
+/// steady 30 instead, for the rest of the run.
+class _Pace {
+  static bool half = false, measuring = false;
+  static var _seen = 0, _late = 0;
+  static var _listening = false;
+
+  static void listen() {
+    if (_listening) return;
+    _listening = true;
+    late final TimingsCallback watch;
+    watch = (timings) {
+      if (!measuring) return;
+      for (final t in timings) {
+        _seen++;
+        if (t.totalSpan.inMicroseconds > 20000) _late++;
+      }
+      if (_seen < 90) return;
+      half = _late * 2 > _seen;
+      if (perfLog) Perf.painted(half ? 'HALF RATE' : 'full rate');
+      SchedulerBinding.instance.removeTimingsCallback(watch);
+    };
+    SchedulerBinding.instance.addTimingsCallback(watch);
+  }
+}
+
+/// The map's time, in milliseconds: the time of the frame being drawn. It
+/// never starts over, and in tests it is their own steady fake time.
+double _frameNow() => SchedulerBinding.instance.currentSystemFrameTimeStamp.inMicroseconds / 1000;
+
 class MapController extends ChangeNotifier {
   final List<_Anim> _anims = [];
-  double _now = 0;
   MapInfo? _info;
   GameState? _state;
 
@@ -112,13 +148,15 @@ class MapController extends ChangeNotifier {
     return Offset(x + 0.5, y + 0.5);
   }
 
+  String _kind = '';
   void _add(double duration, void Function(Canvas, _View, double) draw, [double delay = 0]) {
-    _anims.add(_Anim(_now + delay, duration, draw));
+    _anims.add(_Anim(delay, duration, draw)..kind = _kind);
     notifyListeners();
   }
 
   void ripple(int t, Color color, [double delay = 0]) {
     final c = _center(t);
+    _kind = 'ripple';
     _add(700, (canvas, v, p) {
       canvas.drawCircle(
         v.at(c),
@@ -133,6 +171,7 @@ class MapController extends ChangeNotifier {
 
   void floatLabel(int t, String text, Color color, String icon, [double delay = 0]) {
     final c = _center(t);
+    _kind = 'label';
     _add(1300, (canvas, v, p) {
       final e = 1 - math.pow(1 - p, 2);
       final alpha = p < 0.75 ? 1.0 : 1 - (p - 0.75) / 0.25;
@@ -149,6 +188,7 @@ class MapController extends ChangeNotifier {
   }
 
   void arrow(int from, int to, Color color, double delay, double duration) {
+    _kind = 'arrow';
     _add(duration, (canvas, v, p) {
       final e = 1 - math.pow(1 - math.min(1.0, p * 1.4), 3);
       final alpha = p > 0.85 ? (1 - p) / 0.15 : 1.0;
@@ -158,6 +198,7 @@ class MapController extends ChangeNotifier {
 
   void burst(int t, Color color, String label, double delay) {
     final c = _center(t);
+    _kind = 'burst';
     _add(1600, (canvas, v, p) {
       final s = v.scale;
       for (final k in const [0.0, 0.15]) {
@@ -252,7 +293,7 @@ class MapController extends ChangeNotifier {
       if (delays[i] < 0) delays[i] = (step + 1) * ring + i * stagger;
     }
     shownOwner = [for (final t in s.territories) t.owner];
-    _sweep = _Sweep(winner, ownerColors(winner, s).$1, delays, _now);
+    _sweep = _Sweep(winner, ownerColors(winner, s).$1, delays);
     notifyListeners();
     return delays.fold(0.0, math.max);
   }
@@ -264,15 +305,17 @@ class MapController extends ChangeNotifier {
 
   /// Advance the clock; returns true while anything is still moving.
   bool _tick(double now, VoidCallback boardChanged) {
-    _now = now;
-    _anims.removeWhere((a) => now > a.start + a.duration);
+    for (final a in _anims) {
+      a.start ??= now + a.delay;
+    }
+    _anims.removeWhere((a) => now > a.start! + a.duration);
     final sw = _sweep;
     var sweeping = false;
     if (sw != null && shownOwner != null) {
       var changed = false;
       for (var i = 0; i < sw.delays.length; i++) {
         if (shownOwner![i] == sw.winner) continue;
-        if (now - sw.start >= sw.delays[i]) {
+        if (now - (sw.start ??= now) >= sw.delays[i]) {
           shownOwner![i] = sw.winner;
           changed = true;
           ripple(i, sw.color);
@@ -291,8 +334,8 @@ class _Sweep {
   final int winner;
   final Color color;
   final List<double> delays;
-  final double start;
-  _Sweep(this.winner, this.color, this.delays, this.start);
+  double? start;
+  _Sweep(this.winner, this.color, this.delays);
 }
 
 void _text(Canvas canvas, String text, Offset center, double size, Color color, {bool outline = false}) {
@@ -490,11 +533,24 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     InputMode.keyboard.addListener(_modeChanged);
-    _ticker = createTicker((elapsed) {
-      final now = elapsed.inMicroseconds / 1000;
+    _Pace.listen();
+    // Every frame while something moves; then only the slow glow, a few
+    // times a second (see [_glow]).
+    _ticker = createTicker((_) {
+      _Pace.measuring = true;
+      final now = _frameNow();
       final moving = widget.controller?._tick(now, () => setState(() => _boardVersion++)) ?? false;
       _clock.value = now;
-      if (!moving && !_pulsing) _ticker.stop();
+      if (!moving) {
+        _Pace.measuring = false;
+        _ticker.stop();
+        _glow();
+      } else if (_Pace.half) {
+        // Each frame asked for is drawn, changed or not: ask for every other one.
+        _ticker.stop();
+        _paceTimer?.cancel();
+        _paceTimer = Timer(const Duration(milliseconds: 20), _wake);
+      }
     });
     widget.controller?.addListener(_wake);
     _ticker.start();
@@ -505,8 +561,27 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     return _focused || h.selected.isNotEmpty || h.target != null || h.arrows.isNotEmpty || h.ghosts.isNotEmpty || h.changed.isNotEmpty;
   }
 
+  Timer? _paceTimer;
+
   void _wake() {
     if (!_ticker.isActive) _ticker.start();
+  }
+
+  /// The pulse of the cursor and the chosen lands is slow: 25 redraws a
+  /// second are plenty, and leave the screen alone in between.
+  Timer? _glowTimer;
+  void _glow() {
+    _glowTimer?.cancel();
+    _glowTimer = null;
+    if (!mounted || !_pulsing) return;
+    _glowTimer = Timer.periodic(const Duration(milliseconds: 40), (t) {
+      if (!mounted || !_pulsing || _ticker.isActive) {
+        t.cancel();
+        if (identical(_glowTimer, t)) _glowTimer = null;
+        return;
+      }
+      _clock.value++;
+    });
   }
 
   @override
@@ -523,8 +598,11 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
   void dispose() {
     InputMode.keyboard.removeListener(_modeChanged);
     widget.controller?.removeListener(_wake);
+    _glowTimer?.cancel();
+    _paceTimer?.cancel();
     _ticker.dispose();
     _board?.dispose();
+    _base?.dispose();
     super.dispose();
   }
 
@@ -555,8 +633,22 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     final k = v.scale * _dpr;
     final w = (s.map.width * k).ceil(), h = (s.map.height * k).ceil();
     if (w <= 0 || h <= 0) return;
+    // The water, coast and land shadows (blurred, the costly part) only
+    // change with the map: drawn once, under the lands after every move.
+    final baseKey = '${s.settings.seed}:${identityHashCode(s.map)}:$_size:$_dpr';
+    if (baseKey != _baseKey || _base == null) {
+      _baseKey = baseKey;
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec)..scale(k);
+      _paintBase(canvas);
+      final pic = rec.endRecording();
+      _base?.dispose();
+      _base = pic.toImageSync(w, h);
+      pic.dispose();
+    }
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec);
+    canvas.drawImage(_base!, Offset.zero, Paint());
     canvas.scale(k);
     _paintBoard(canvas, k);
     final pic = rec.endRecording();
@@ -565,14 +657,16 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     pic.dispose();
   }
 
+  ui.Image? _base;
+  String _baseKey = '';
+
   // -------------------------------------------------------------------------
   // The cached board, in cell units
 
-  void _paintBoard(Canvas canvas, double k) {
-    final s = widget.state;
-    final map = s.map;
-    final info = _info!;
-    final shown = widget.controller?.shownOwner;
+  /// What never changes during a game: the sea, its waves, the coast's glow
+  /// and the lands' shadows.
+  void _paintBase(Canvas canvas) {
+    final map = widget.state.map;
     final full = RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, map.width.toDouble(), map.height.toDouble()), const Radius.circular(0.9));
     canvas.drawRRect(full, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, map.height.toDouble()), const [Color(0xff123a49), Color(0xff0a2230)]));
     canvas.save();
@@ -612,7 +706,14 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
       canvas.drawPath(shape.path, shadow);
     }
     canvas.restore();
+  }
 
+  /// The lands, over [_paintBase]: their owners, pieces and boats.
+  void _paintBoard(Canvas canvas, double k) {
+    final s = widget.state;
+    final map = s.map;
+    final info = _info!;
+    final shown = widget.controller?.shownOwner;
     for (var id = 0; id < _shapes.length; id++) {
       _paintTerritory(canvas, id, _shapes[id], shown?[id] ?? s.territories[id].owner);
     }
@@ -846,7 +947,10 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
             onExit: (_) {
               if (_hover >= 0) setState(() => _hover = -1);
             },
-            child: CustomPaint(size: size, painter: _MapPainter(this, _clock)),
+            // Its own layer: redrawing the map leaves the panel alone, and the other way round.
+            child: RepaintBoundary(
+              child: CustomPaint(size: size, painter: _MapPainter(this, _clock)),
+            ),
           ),
         );
       },
@@ -871,6 +975,27 @@ class _MapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (perfLog) {
+      final h = st.widget.highlight;
+      Perf.painted('mapPainter');
+      final now = _frameNow();
+      for (final k in {
+        for (final a in st.widget.controller?._anims ?? <_Anim>[])
+          if (a.start != null && now >= a.start!) a.kind,
+      }) {
+        Perf.painted('~$k');
+      }
+      for (final (name, on) in [
+        ('arrows', h.arrows.isNotEmpty),
+        ('target', h.target != null),
+        ('selected', h.selected.isNotEmpty),
+        ('changed', h.changed.isNotEmpty),
+        ('ghosts', h.ghosts.isNotEmpty),
+        ('selectable', h.selectable != null),
+      ]) {
+        if (on) Perf.painted(name);
+      }
+    }
     final board = st._board;
     if (board == null) return;
     final w = st.widget;
@@ -878,7 +1003,7 @@ class _MapPainter extends CustomPainter {
     final map = w.state.map;
     final dst = Rect.fromLTWH(v.origin.dx, v.origin.dy, map.width * v.scale, map.height * v.scale);
     canvas.drawImageRect(board, Rect.fromLTWH(0, 0, board.width.toDouble(), board.height.toDouble()), dst, Paint()..filterQuality = FilterQuality.medium);
-    final now = clock.value;
+    final now = _frameNow();
     final pulse = 0.5 + 0.5 * math.sin(now / 260);
 
     canvas.save();
@@ -1035,7 +1160,9 @@ class _MapPainter extends CustomPainter {
     final ctl = w.controller;
     if (ctl != null) {
       for (final a in ctl._anims) {
-        final t = (now - a.start) / a.duration;
+        final start = a.start;
+        if (start == null) continue;
+        final t = (now - start) / a.duration;
         if (t < 0 || t > 1) continue;
         canvas.save();
         a.draw(canvas, v, t);

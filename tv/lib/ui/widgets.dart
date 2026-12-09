@@ -1,6 +1,8 @@
 // Colors, text and the focusable controls a TV remote drives: buttons,
 // and "spinners" whose value changes with left and right.
 
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
@@ -113,6 +115,15 @@ class InputMode {
 
 /// The focus ring every control shares: a bright outline, slightly larger.
 /// With a mouse the ring hides, and the control under the pointer lights up gently instead.
+/// Whether the screen is taller than it is wide (a phone held upright).
+bool isPortrait(BuildContext context) {
+  final s = MediaQuery.sizeOf(context);
+  return s.height > s.width;
+}
+
+/// [width], or less on a narrow screen, keeping [margin] on each side.
+double fitWidth(BuildContext context, double width, {double margin = 16}) => math.min(width, MediaQuery.sizeOf(context).width - 2 * margin);
+
 class FocusFrame extends StatefulWidget {
   final bool focused;
   final bool primary;

@@ -101,7 +101,7 @@ class _RulesViewState extends State<RulesView> {
     alignment: Alignment.center,
     padding: const EdgeInsets.symmetric(vertical: 24),
     child: Container(
-      width: 640,
+      width: fitWidth(context, 640),
       padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
       decoration: BoxDecoration(
         color: const Color(0xff102c38),

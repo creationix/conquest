@@ -472,6 +472,53 @@ class Action {
   });
   @override
   String toString() => '$type($player)';
+
+  /// As the web game sends it: its fields by type (`moveStockpile` names its
+  /// land `to`), with nothing that type doesn't use.
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'player': player,
+    if (type == 'moveStockpile') 'to': territory else if (territory != null) 'territory': territory,
+    'item': ?item,
+    'pay': ?pay,
+    'sea': ?sea,
+    if (type == 'offer') 'to': to,
+    'give': ?give?.toJson(),
+    'get': ?get?.toJson(),
+    'offer': ?offer,
+    'accept': ?accept,
+    'ready': ?ready,
+    'move': ?move?.toJson(),
+    'target': ?target,
+    if (type == 'plan') 'force': force?.toJson(),
+    'side': ?side,
+    'ai': ?ai,
+  };
+
+  factory Action.fromJson(Map<String, dynamic> j) {
+    final type = j['type'] as String;
+    final to = j['to'];
+    Stock? stock(Object? x) => x == null ? null : Stock.fromJson(x as Map<String, dynamic>);
+    return Action(
+      type,
+      j['player'] as int,
+      territory: type == 'moveStockpile' ? to as int? : j['territory'] as int?,
+      item: j['item'] as String?,
+      pay: j['pay'] as String?,
+      sea: j['sea'] as int?,
+      to: type == 'offer' ? (to is List ? [for (final t in to) t as int] : [if (to != null) to as int]) : null,
+      give: stock(j['give']),
+      get: stock(j['get']),
+      offer: j['offer'] as int?,
+      accept: j['accept'] as bool?,
+      ready: j['ready'] as bool?,
+      move: j['move'] == null ? null : Move.fromJson(j['move'] as Map<String, dynamic>),
+      target: j['target'] as int?,
+      force: j['force'] == null ? null : Force.fromJson(j['force'] as Map<String, dynamic>),
+      side: j['side'] as String?,
+      ai: j['ai'] as bool?,
+    );
+  }
 }
 
 class LordColor {

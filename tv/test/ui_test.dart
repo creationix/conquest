@@ -255,6 +255,36 @@ void main() {
     await settle(tester, 4500);
   });
 
+  testWidgets('choosing the land the stockpile is on leaves it there', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(
+      level: 2,
+      chance: 'low',
+      selection: 'deal',
+      abundance: 'high',
+      seed: 'SHIPKID',
+      map: MapChoice(size: 'small'),
+    );
+    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
+    final session = Session(s);
+    final before = s.players[0].stockpile;
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    await key(tester, LogicalKeyboardKey.select); // Move stockpile
+    await settle(tester);
+    expect(find.text('Move your stockpile'), findsOneWidget);
+    // The crosshair starts on the stockpile's own land: OK there leaves it.
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.text('Move your stockpile'), findsNothing);
+    expect(find.text('Move stockpile'), findsOneWidget);
+    expect(session.state.players[0].stockpile, before);
+    expect(session.state.phase, 'shipment');
+    session.close();
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester, 4500);
+  });
+
   testWidgets('exploring where the stockpile could go and pressing OK moves nothing yet', (tester) async {
     tvScreen(tester);
     final settings = Settings(
@@ -273,33 +303,24 @@ void main() {
     await key(tester, LogicalKeyboardKey.select); // Move stockpile
     await settle(tester);
     expect(find.text('Move your stockpile'), findsOneWidget);
-    // Steer from the stockpile toward a neighboring land of Red's, then OK.
+    // Steer off the stockpile onto another land of Red's, then OK.
     final names = territoryNames(hashSeed(s.settings.seed), s.territories.length);
-    final to = neighbors(s, before).firstWhere((t) => s.territories[t].owner == 0);
-    Offset center(int t) {
-      var x = 0.0, y = 0.0, n = 0;
-      for (var i = 0; i < s.map.cells.length; i++) {
-        if (s.map.cells[i] != t) continue;
-        x += i % s.map.width;
-        y += i ~/ s.map.width;
-        n++;
-      }
-      return Offset(x / n, y / n);
-    }
-
-    final d = center(to) - center(before);
-    final ways = [
-      d.dx > 0 ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft,
-      d.dy > 0 ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowUp,
-    ];
-    if (d.dy.abs() > d.dx.abs()) ways.setAll(0, ways.reversed.toList());
-    for (final way in ways) {
-      for (var i = 0; i < 12 && find.textContaining(names[to]).evaluate().isEmpty; i++) {
+    final others = territoriesOf(s, 0).where((t) => t != before).toList();
+    int? onOther() => others.where((t) => find.text(names[t]).evaluate().isNotEmpty).firstOrNull;
+    // Each way in turn from the stockpile, starting over (Back, then Move
+    // stockpile again) when a way leads nowhere of Red's.
+    for (final way in [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowUp]) {
+      for (var i = 0; i < 8 && onOther() == null; i++) {
         await key(tester, way);
         await settle(tester, 50);
       }
+      if (onOther() != null) break;
+      await key(tester, LogicalKeyboardKey.escape);
+      await settle(tester);
+      await key(tester, LogicalKeyboardKey.select);
+      await settle(tester);
     }
-    expect(find.textContaining(names[to]), findsWidgets);
+    expect(onOther(), isNotNull);
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
     // OK only chose the land: the panel asks, and nothing has moved.

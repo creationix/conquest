@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import '../engine/ai.dart';
 import '../engine/rules.dart';
 import '../engine/types.dart';
+import 'perf.dart';
 import 'store.dart';
 
 class Session extends ChangeNotifier {
@@ -25,9 +26,20 @@ class Session extends ChangeNotifier {
   /// Where the game is saved; none in tests.
   final String? id;
 
-  Session(this.state, {this.id}) {
+  /// Whether this device plays the computer lords (a network game's host
+  /// does that for everyone instead).
+  final bool runsComputer;
+
+  Session(this.state, {this.id, this.runsComputer = true}) {
     _schedule();
   }
+
+  /// Whether the people at this screen play this lord (in a network game, the
+  /// lords another device plays are not theirs).
+  bool controls(int seat) => true;
+
+  /// The code others join with, in a network game.
+  String? get onlineCode => null;
 
   /// Apply an action for a lord at this TV; returns an error message, if any.
   String? dispatch(Action action) {
@@ -40,10 +52,14 @@ class Session extends ChangeNotifier {
 
   void _set(GameState s) {
     state = s;
-    if (id case final id?) Store.saveGame(id, s);
+    if (id case final id?) Perf.time('save', () => Store.saveGame(id, s));
     notifyListeners();
     _schedule();
   }
+
+  /// A new state from elsewhere (a network game's host).
+  @protected
+  void replaceState(GameState s) => _set(s);
 
   void setPaused(bool p) {
     if (paused == p) return;
@@ -55,7 +71,7 @@ class Session extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _consider(null);
-    if (_closed || paused) return;
+    if (_closed || paused || !runsComputer) return;
     final s = state;
     if (s.phase == 'over') return;
     if (!actors(s).any((p) => p >= 0 && s.players[p].ai && s.players[p].alive)) return;
@@ -64,7 +80,7 @@ class Session extends ChangeNotifier {
     // shows what it is considering for the rest of its pause. No slower than before.
     final show = (pace * 0.5).round();
     _timer = Timer(Duration(milliseconds: show), () {
-      final next = nextAi(state);
+      final next = Perf.time('ai', () => nextAi(state));
       // A computer lord with nothing it may do: leave it to the people.
       if (next == null || identical(next.after, state)) {
         _timer = null;
