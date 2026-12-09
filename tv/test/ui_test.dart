@@ -165,9 +165,12 @@ void main() {
     await shot('5-battle');
     // Back opens the menu, and Back closes it.
     await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('GAME SETTINGS'), findsOneWidget);
+    await shot('6-menu');
     await key(tester, LogicalKeyboardKey.escape);
     await settle(tester);
-    await shot('6-menu');
+    expect(find.text('GAME SETTINGS'), findsNothing);
     session.close();
   });
 

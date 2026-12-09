@@ -21,6 +21,7 @@ import 'sound.dart';
 import 'rules_view.dart';
 import 'net_session.dart';
 import 'session.dart';
+import 'setup_screen.dart' show levelHelp, settingsRows;
 import 'widgets.dart';
 
 const phaseNames = {
@@ -3147,10 +3148,26 @@ class _GameScreenState extends State<GameScreen> {
     return _card([
       Text('Menu', style: tTitle.copyWith(fontSize: 24)),
       const SizedBox(height: 4),
-      Text(
-        'Game ${s.settings.seed} · ${['', 'Beginner', 'Intermediate', 'Advanced', 'Expert'][s.settings.level]} · ${s.settings.citiesToWin} cities to win',
-        style: tSmall,
+      Text('Game ${s.settings.seed}', style: tSmall),
+      const SizedBox(height: 12),
+      Text('GAME SETTINGS', style: tSmall.copyWith(letterSpacing: 1)),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 22,
+        runSpacing: 4,
+        children: [
+          for (final (label, value) in settingsRows(s.settings))
+            Text.rich(
+              TextSpan(
+                text: '$label  ',
+                style: tMuted,
+                children: [TextSpan(text: value, style: tBody)],
+              ),
+            ),
+        ],
       ),
+      const SizedBox(height: 4),
+      Text(levelHelp[s.settings.level]!, style: tSmall),
       const SizedBox(height: 16),
       Row(
         children: [

@@ -12,12 +12,27 @@ import 'store.dart';
 import 'widgets.dart';
 
 const levelNames = {1: 'Beginner', 2: 'Intermediate', 3: 'Advanced', 4: 'Expert'};
-const _levelHelp = {
+const levelHelp = {
   1: 'Only gold and horses, and no trading. Great for a first game.',
   2: 'All five resources: gold, iron, coal, timber and horses.',
   3: 'Adds boats, so lords can cross the water.',
   4: 'Weapons, horses and boats can also be moved during shipment.',
 };
+
+/// The rules a game was set up with, as label and value, worded as on the setup screen.
+List<(String, String)> settingsRows(Settings s) => [
+  ('Level', levelNames[s.level]!),
+  ('Cities to win', '${s.citiesToWin}'),
+  ('Chance', const {'low': 'Low', 'medium': 'Medium', 'high': 'High'}[s.chance]!),
+  ('Resources', const {'low': 'Scarce', 'medium': 'Normal', 'high': 'Plentiful'}[s.abundance]!),
+  ('Lands', s.selection == 'pick' ? 'Take turns' : 'Deal'),
+  (
+    'World',
+    s.map.kind == 'classic'
+        ? 'Classic'
+        : '${const {'small': 'Small', 'medium': 'Medium', 'large': 'Large'}[s.map.size]}, ${const {'low': 'little', 'medium': 'some', 'high': 'lots of'}[s.map.water]} water',
+  ),
+];
 
 class TitleScreen extends StatelessWidget {
   /// Saved games, most recently played first.
@@ -165,7 +180,7 @@ class _SetupScreenState extends State<SetupScreen> {
               label: 'Level',
               values: const [1, 2, 3, 4],
               value: s.level,
-              help: _levelHelp[s.level],
+              help: levelHelp[s.level],
               show: (v) => levelNames[v]!,
               onChanged: (v) => _change(() {
                 s.level = v;
