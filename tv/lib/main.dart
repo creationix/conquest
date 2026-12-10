@@ -42,6 +42,14 @@ class ConquestApp extends StatelessWidget {
     title: 'Conquest',
     color: accent,
     debugShowCheckedModeBanner: false,
+    // In a browser Flutter's arrows scroll; here, as in the apps, they move the focus.
+    shortcuts: {
+      ...WidgetsApp.defaultShortcuts,
+      const SingleActivator(LogicalKeyboardKey.arrowUp): const DirectionalFocusIntent(TraversalDirection.up),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): const DirectionalFocusIntent(TraversalDirection.down),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): const DirectionalFocusIntent(TraversalDirection.left),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): const DirectionalFocusIntent(TraversalDirection.right),
+    },
     textStyle: const TextStyle(fontFamily: 'Roboto', color: textColor, fontSize: 15),
     pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) => PageRouteBuilder<T>(
       settings: settings,
@@ -53,10 +61,11 @@ class ConquestApp extends StatelessWidget {
   );
 }
 
-/// Lays the game out on a 960x540 screen (a 1080p TV at 2x) and scales it to
-/// fit the window, letterboxed. On a TV that is exactly 1:1; on a Mac any
-/// window size shows the same game, bigger or smaller. Held upright (a phone
-/// in portrait), it is laid out 440 wide and as tall as the screen's shape.
+/// Lays the game out on a screen at least 960x540 (a 1080p TV at 2x), stretched
+/// to the window's shape, and scales it to fill the window: on a TV that is
+/// exactly 1:1; an iPad (4:3) or a browser window of any shape gets a taller or
+/// wider screen with the same size of type. Held upright (a phone in portrait),
+/// it is laid out 440 wide and as tall as the screen's shape.
 class DesignScale extends StatelessWidget {
   static const landscape = Size(960, 540);
   static const portraitWidth = 440.0;
@@ -68,26 +77,17 @@ class DesignScale extends StatelessWidget {
     final mq = MediaQuery.of(context);
     final size = mq.size;
     if (size.isEmpty) return child;
-    final design = size.height > size.width ? Size(portraitWidth, portraitWidth * size.height / size.width) : landscape;
-    final scale = math.min(size.width / design.width, size.height / design.height);
+    final scale = size.height > size.width ? size.width / portraitWidth : math.min(size.width / landscape.width, size.height / landscape.height);
     // Within 2% of the design (a TV): leave it untouched.
     if ((scale - 1).abs() < 0.02) return child;
-    return ColoredBox(
-      color: bg,
-      child: Center(
-        child: SizedBox(
-          width: design.width * scale,
-          height: design.height * scale,
-          child: FittedBox(
-            child: SizedBox.fromSize(
-              size: design,
-              child: MediaQuery(
-                // Rasterize the map at the window's real resolution, not the design's.
-                data: mq.copyWith(size: design, devicePixelRatio: mq.devicePixelRatio * scale),
-                child: child,
-              ),
-            ),
-          ),
+    final design = size / scale;
+    return FittedBox(
+      child: SizedBox.fromSize(
+        size: design,
+        child: MediaQuery(
+          // Rasterize the map at the window's real resolution, not the design's.
+          data: mq.copyWith(size: design, devicePixelRatio: mq.devicePixelRatio * scale),
+          child: child,
         ),
       ),
     );

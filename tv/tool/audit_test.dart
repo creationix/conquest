@@ -167,6 +167,33 @@ void main() {
     await settle(tester, 5000);
   });
 
+  testWidgets('other window shapes: an iPad, a wide window, a tall one', (tester) async {
+    for (final (name, size, ratio) in [
+      ('z1-ipad', const Size(2048, 1536), 2.0),
+      ('z2-wide', const Size(2560, 1080), 1.0),
+      ('z3-tall-laptop', const Size(1440, 1100), 1.0),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = ratio;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(framed(const ConquestApp()));
+      await settle(tester);
+      await snap(tester, '$name-title');
+      await tester.pumpWidget(screenApp(SetupScreen(lobby: Lobby.fresh(), onStart: (_) {}, onBack: () {})));
+      await settle(tester);
+      await snap(tester, '$name-setup');
+      final s = play(Settings(level: 4, seed: 'SHAPES'), 4, (s) => s.year >= 4 && currentPlayer(s) == 0 && s.phase == 'conquest');
+      final session = await show(tester, s);
+      await key(tester, LogicalKeyboardKey.select);
+      await settle(tester);
+      await snap(tester, '$name-game');
+      await key(tester, LogicalKeyboardKey.escape);
+      await settle(tester);
+      await snap(tester, '$name-menu');
+      await done(tester, session);
+    }
+  });
+
   testWidgets('joining: a game nearby, the code, this device’s name; going back in', (tester) async {
     final relay = LocalRelay();
     final room = await relay.create();
