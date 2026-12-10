@@ -10,7 +10,9 @@ import 'engine/rules.dart';
 import 'engine/types.dart';
 import 'net/net_game.dart';
 import 'net/relay.dart';
+import 'net/room.dart' show Room;
 import 'net/ws_relay.dart';
+import 'platform/platform.dart' show setIdle;
 import 'ui/game_screen.dart';
 import 'ui/join_screen.dart';
 import 'ui/net_session.dart';
@@ -92,7 +94,7 @@ class DesignScale extends StatelessWidget {
   }
 }
 
-enum _Screen { title, games, setup, game, leaving, replacing, join }
+enum _Screen { title, games, setup, game, leaving, replacing, join, rejoining }
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -113,6 +115,12 @@ class _HomeState extends State<Home> {
   final _gamesKey = GlobalKey<SavedGamesScreenState>();
   final _joinKey = GlobalKey<JoinScreenState>();
 
+  /// The code of the online game to go back into, if there is one.
+  String? get _liveCode => Store.onlineGame?.live == true ? Store.onlineGame!.room.code : null;
+
+  /// Why going back into the online game didn't work, for the title screen.
+  String? _rejoinNote;
+
   /// Back to the title with focus where it was, not lost with the rules.
   void _closeRules() {
     setState(() => _rules = false);
@@ -132,7 +140,45 @@ class _HomeState extends State<Home> {
       );
       _session = Session(createGame(settings, [for (var i = 0; i < 7; i++) PlayerSetup(colors[i].name, i, !(perfIdle && i == 0))]));
       _screen = _Screen.game;
+      return;
     }
+    // The app closed in the middle of an online game (an iPad put away, a TV
+    // switched off): go straight back in, if it was recent.
+    final og = Store.onlineGame;
+    if (og != null && og.live && DateTime.now().millisecondsSinceEpoch - og.at < const Duration(hours: 12).inMilliseconds) _rejoin();
+  }
+
+  /// Back into the online game this device was in.
+  Future<void> _rejoin() async {
+    final og = Store.onlineGame;
+    if (og == null) return;
+    setState(() {
+      _screen = _Screen.rejoining;
+      _rejoinNote = null;
+    });
+    try {
+      final net = await NetGame.rejoin(WsRelay.conquest, Store.deviceId, Store.deviceName, og.room);
+      if (!mounted || _screen != _Screen.rejoining) return net.end();
+      _play(net, id: og.savedId);
+    } on RelayError catch (e) {
+      if (!mounted || _screen != _Screen.rejoining) return;
+      setState(() {
+        _screen = _Screen.title;
+        _rejoinNote = e.reason == 'no-room' ? 'Not open now: the device that hosts it can open it again' : e.message;
+      });
+    }
+  }
+
+  /// Play an online game, keeping it to go back into if the app closes.
+  void _play(NetGame net, {String? id}) {
+    void keep(Room room) => Store.onlineGame = OnlineGame(room, id, DateTime.now().millisecondsSinceEpoch);
+    net.onSave = keep;
+    if (net.room case final room?) keep(room);
+    _session?.dispose();
+    setState(() {
+      _session = NetSession(net, id: id);
+      _screen = _Screen.game;
+    });
   }
 
   @override
@@ -170,13 +216,15 @@ class _HomeState extends State<Home> {
     final s = _session;
     if (s == null || s is NetSession) return null;
     try {
-      final net = await NetGame.hostGame(WsRelay.conquest, Store.deviceId, Store.deviceName, s.state);
+      // Under the code it had last time, so the devices that played it find it again.
+      final before = Store.onlineGame;
+      final code = before != null && before.savedId == s.id ? before.room.code : null;
+      final net = await NetGame.hostGame(WsRelay.conquest, Store.deviceId, Store.deviceName, s.state, code: code);
       if (!mounted || !identical(_session, s)) {
         net.end();
         return null;
       }
-      s.dispose();
-      setState(() => _session = NetSession(net, id: s.id));
+      _play(net, id: s.id);
       return null;
     } on RelayError catch (e) {
       return e.message;
@@ -184,18 +232,16 @@ class _HomeState extends State<Home> {
   }
 
   /// Play a game hosted on another device.
-  void _joined(NetGame net) {
-    _session?.dispose();
-    setState(() {
-      _session = NetSession(net);
-      _screen = _Screen.game;
-    });
-  }
+  void _joined(NetGame net) => _play(net);
 
   /// Leaving a game that isn't saved asks whether to save it.
   void _exit() {
     // Online, this device's lords go to the computer (a host hands hosting on).
-    if (_session case final NetSession n) n.net.leave();
+    if (_session case final NetSession n) {
+      n.net.leave();
+      // Left on purpose: not to go back into, but its code is kept for next time.
+      if (Store.onlineGame case final og?) Store.onlineGame = OnlineGame(og.room, og.savedId, og.at, left: true);
+    }
     final id = _session?.id;
     _session?.dispose();
     final game = Store.games().where((g) => g.id == id).firstOrNull;
@@ -226,6 +272,8 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
+    // A web page reloads to a new version only from the title screen.
+    setIdle(_screen == _Screen.title && !_rules);
     Widget body;
     switch (_screen) {
       case _Screen.title:
@@ -246,6 +294,9 @@ class _HomeState extends State<Home> {
                   onRules: () => setState(() => _rules = true),
                   onJoin: () => setState(() => _screen = _Screen.join),
                   rulesFocus: _rulesButton,
+                  online: _liveCode,
+                  onlineNote: _rejoinNote,
+                  onRejoin: _rejoin,
                 ),
               ),
               if (_rules) RulesView(onClose: _closeRules),
@@ -312,6 +363,27 @@ class _HomeState extends State<Home> {
             },
             backLabel: 'Back',
             onBack: _title,
+          ),
+        );
+      case _Screen.rejoining:
+        body = PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _title();
+          },
+          child: Center(
+            child: SizedBox(
+              width: fitWidth(context, 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Back to game ${Store.onlineGame?.room.code ?? ''}…', style: tTitle, textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                  TvButton('Cancel', autofocus: true, onPressed: _title),
+                ],
+              ),
+            ),
           ),
         );
       case _Screen.join:

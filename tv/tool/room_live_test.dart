@@ -1,7 +1,8 @@
 // Against revision's real rooms server (so not part of `flutter test`):
 //   flutter test tool/room_live_test.dart
 // Creating and joining by code, messages, a dropped connection resuming, and
-// a network game set up between two devices.
+// a network game set up between two devices, and a room shown nearby.
+// Games here aren't shown nearby, except one marked as a test.
 
 import 'dart:async';
 import 'dart:io';
@@ -76,8 +77,8 @@ void main() {
   test('two devices set up a network game', () async {
     final settings = defaultSettings()..selection = 'deal';
     final setup = Setup(settings, [PlayerSetup('Dad', 1, false), PlayerSetup('Kid', 0, false), PlayerSetup('Bot', 2, true)]);
-    final dad = await NetGame.host(relay, 'dad-tv', 'Big TV', setup);
-    final kid = await NetGame.join(relay, 'kid-ipad', 'iPad', dad.code);
+    final dad = await NetGame.host(relay, 'dad-tv', 'Big TV', setup, nearby: false);
+    final kid = await NetGame.join(relay, 'kid-ipad', 'iPad', dad.code, nearby: false);
     await until(() => kid.room != null && kid.status == NetStatus.online);
     kid.request(const Intent.seat(1, 'me'));
     await until(() => dad.room!.seats[1] == const Controller.device('kid-ipad'));
@@ -95,9 +96,9 @@ void main() {
     var game = createGame(settings, [PlayerSetup('Dad', 0, false), PlayerSetup('Mom', 1, false), PlayerSetup('Kid', 2, false)]);
     game = tryApply(game, const Action('setAi', 1, ai: true)).state;
     expect(game.players[1].ai, isTrue);
-    final tv = NetSession(await NetGame.hostGame(relay, 'tv', 'Big TV', game));
+    final tv = NetSession(await NetGame.hostGame(relay, 'tv', 'Big TV', game, nearby: false));
     expect([for (var i = 0; i < 3; i++) tv.controls(i)], [true, false, true]);
-    final ipadNet = await NetGame.join(relay, 'moms-ipad', 'iPad', tv.onlineCode!);
+    final ipadNet = await NetGame.join(relay, 'moms-ipad', 'iPad', tv.onlineCode!, nearby: false);
     await until(() => ipadNet.room?.game != null);
     final ipad = NetSession(ipadNet);
     ipad.take(1);
@@ -115,5 +116,19 @@ void main() {
     tv.net.end();
     tv.close();
     ipad.close();
+  });
+
+  test('a room announced here is listed nearby, and leaves the list when it closes', () async {
+    final near = await nearTokens();
+    expect(near, isNotEmpty, reason: 'neither address answered');
+    final room = await relay.create();
+    room.announce({'test': true, 'app': 'conquest-test'});
+    final lists = StreamController<List<NearbyRoom>>.broadcast();
+    final look = relay.nearby().listen(lists.add);
+    final shown = await lists.stream.firstWhere((l) => l.any((r) => r.code == room.code)).timeout(const Duration(seconds: 15));
+    expect(shown.firstWhere((r) => r.code == room.code).info['test'], true);
+    room.close();
+    await lists.stream.firstWhere((l) => l.every((r) => r.code != room.code)).timeout(const Duration(seconds: 15));
+    await look.cancel();
   });
 }

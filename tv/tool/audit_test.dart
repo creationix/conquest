@@ -8,7 +8,10 @@ import 'package:conquest_tv/engine/ai.dart';
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
 import 'package:conquest_tv/main.dart';
+import 'package:conquest_tv/net/relay.dart';
 import 'package:conquest_tv/ui/game_screen.dart';
+import 'package:conquest_tv/ui/join_screen.dart';
+import 'package:conquest_tv/ui/setup_screen.dart';
 import 'package:conquest_tv/ui/session.dart';
 import 'package:conquest_tv/ui/store.dart';
 import 'package:conquest_tv/ui/widgets.dart';
@@ -25,7 +28,9 @@ Future<void> snap(WidgetTester tester, String name) => expectLater(find.byKey(_b
 
 Widget framed(Widget child) => RepaintBoundary(key: _boundary, child: child);
 
-Widget gameApp(Session session) => framed(
+Widget gameApp(Session session) => screenApp(GameScreen(session: session, onExit: () {}, onRematch: () {}));
+
+Widget screenApp(Widget screen) => framed(
   WidgetsApp(
     color: accent,
     debugShowCheckedModeBanner: false,
@@ -36,7 +41,7 @@ Widget gameApp(Session session) => framed(
         decoration: const BoxDecoration(
           gradient: RadialGradient(center: Alignment(0.4, -0.75), radius: 1.3, colors: [Color(0xff174452), bg]),
         ),
-        child: GameScreen(session: session, onExit: () {}, onRematch: () {}),
+        child: screen,
       ),
     ),
   ),
@@ -132,7 +137,7 @@ void main() {
     await tester.pumpWidget(framed(const ConquestApp()));
     await settle(tester);
     await snap(tester, 'a1-title');
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.arrowDown, 2); // past Join a game, to How to play
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
     await snap(tester, 'a2-rules-top');
@@ -140,7 +145,7 @@ void main() {
     await settle(tester);
     await snap(tester, 'a3-rules-bottom');
     await key(tester, LogicalKeyboardKey.escape);
-    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowUp, 2);
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
     // All seven lords playing, then down through every setting.
@@ -160,6 +165,48 @@ void main() {
     await snap(tester, 'a6-setup-bottom-classic');
     await tester.pumpWidget(const SizedBox());
     await settle(tester, 5000);
+  });
+
+  testWidgets('joining: a game nearby, the code, this device’s name; going back in', (tester) async {
+    final relay = LocalRelay();
+    final room = await relay.create();
+    room.announce({
+      'app': 'conquest',
+      'host': 'Big TV',
+      'lords': ['Dad', 'Mom', 'Kid', 'Bot'],
+      'colors': [1, 0, 2, 3],
+    });
+    for (final (name, size) in [('a7', null), ('a8-phone', const Size(1080, 2400))]) {
+      if (size == null) {
+        tvScreen(tester);
+      } else {
+        phoneScreen(tester);
+      }
+      await tester.pumpWidget(screenApp(JoinScreen(relay: relay, onPlay: (_) {}, onBack: () {})));
+      await settle(tester);
+      await snap(tester, '$name-join');
+    }
+    tvScreen(tester);
+    await tester.pumpWidget(
+      screenApp(
+        TitleScreen(
+          games: const [],
+          onOpen: (_) {},
+          onGames: () {},
+          onNew: () {},
+          onRules: () {},
+          onJoin: () {},
+          online: 'QK7P',
+          onlineNote: 'Not open now: the device that hosts it can open it again',
+          onRejoin: () {},
+        ),
+      ),
+    );
+    await settle(tester);
+    await snap(tester, 'a9-title-rejoin');
+    await tester.pumpWidget(const SizedBox());
+    room.close();
+    await settle(tester, 1000);
   });
 
   testWidgets('choosing lands, seven lords, long names', (tester) async {

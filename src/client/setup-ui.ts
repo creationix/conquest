@@ -4,13 +4,15 @@ import { GameHost } from '../engine/host.ts';
 import type { Lobby, RoomView } from '../engine/protocol.ts';
 import { createGame, defaultSettings } from '../engine/rules.ts';
 import { COLORS, MAX_PLAYERS, type Level, type PlayerSetup, type Settings } from '../engine/types.ts';
-import { play } from './audio.ts';
+import { setSoundLevel, soundLevel, tick } from './audio.ts';
 import { h, mount, svgIcon } from './dom.ts';
 import { ICONS, STROKED, type IconName } from './icons.ts';
 import { MapRenderer } from './renderer.ts';
-import { audioButton } from './game-ui.ts';
+
 import { closeDialog, openDialog } from './dom.ts';
 import { installMode, onInstallChange, promptInstall } from './pwa.ts';
+import type { SavedGame } from './saves.ts';
+import { gameButton } from './saves-ui.ts';
 
 /** Home-screen install offer: a real prompt on Chrome/Edge/Android, instructions on iOS. */
 function installRow(): { el: HTMLElement; off: () => void } {
@@ -57,6 +59,17 @@ function showIOSInstall() {
 }
 
 
+/** Home: the sound level, Off / Soft / Full (the rest of the sound settings are in the game's menu). */
+function soundButton() {
+  const label = () => `Sound: ${{ off: 'Off', soft: 'Soft', full: 'Full' }[soundLevel()]}`;
+  const btn = h('button', { style: { flex: '1' } }, icon('sound'), label());
+  btn.addEventListener('click', () => {
+    setSoundLevel(({ off: 'soft', soft: 'full', full: 'off' } as const)[soundLevel()]);
+    btn.replaceChildren(icon(soundLevel() === 'off' ? 'mute' : 'sound'), label());
+  });
+  return btn;
+}
+
 function icon(name: IconName) {
   return svgIcon(ICONS[name], 'ico' + (STROKED.has(name) ? ' stroke' : ''));
 }
@@ -65,7 +78,11 @@ function icon(name: IconName) {
 // Home
 
 export interface HomeActions {
-  resume: (() => void) | null;
+  /** The game played last, and how many are saved. */
+  latest: SavedGame | null;
+  saved: number;
+  open: (g: SavedGame) => void;
+  savedGames: () => void;
   resumeHosted: (() => void) | null;
   newGame: () => void;
   host: () => void;
@@ -83,13 +100,14 @@ export function showHome(root: HTMLElement, actions: HomeActions): () => void {
     h('p.subtitle', 'Claim land. Grow rich. Build cities. Betray your family.'),
     h(
       'div.stack',
-      actions.resume ? h('button.primary', { onclick: actions.resume }, 'Continue game') : null,
+      actions.latest ? gameButton(actions.latest, () => actions.open(actions.latest!), true, `Continue “${actions.latest.name}”`) : null,
+      actions.saved > 1 ? h('button', { onclick: actions.savedGames }, `Saved games (${actions.saved})`) : null,
       actions.resumeHosted ? h('button.primary', { onclick: actions.resumeHosted }, icon('device'), 'Continue network game') : null,
-      h('button', { class: actions.resume || actions.resumeHosted ? '' : 'primary', onclick: actions.newGame }, 'New game on this device'),
+      h('button', { class: actions.latest || actions.resumeHosted ? '' : 'primary', onclick: actions.newGame }, 'New game on this device'),
       h('div.row', { style: { gap: '8px', flexWrap: 'nowrap' } }, h('button', { style: { flex: '1' }, onclick: actions.host }, icon('device'), 'Host a game'), h('button', { style: { flex: '1' }, onclick: actions.join }, 'Join a game')),
       h('button.quiet', { onclick: actions.rules }, icon('scroll'), 'How to play'),
     ),
-    h('div.row', { style: { marginTop: '14px', gap: '8px' } }, audioButton('sound'), audioButton('music')),
+    h('div.row', { style: { marginTop: '14px', gap: '8px' } }, soundButton()),
     install.el,
     h('div.foot', 'Pass and play on one device, or host a game and share its code with other phones, tablets and laptops.'),
   );
@@ -180,12 +198,29 @@ interface SetupOptions {
   backLabel?: string;
 }
 
-const LEVELS: { v: Level; label: string; help: string }[] = [
+export const LEVELS: { v: Level; label: string; help: string }[] = [
   { v: 1, label: 'Beginner', help: 'Only gold and horses, and no trading. Great for a first game.' },
   { v: 2, label: 'Intermediate', help: 'All five resources: gold, iron, coal, timber and horses.' },
   { v: 3, label: 'Advanced', help: 'Adds boats, so lords can cross the water.' },
   { v: 4, label: 'Expert', help: 'Weapons, horses and boats can also be moved during shipment.' },
 ];
+
+const CHANCE = { low: 'Low', medium: 'Medium', high: 'High' };
+const ABUNDANCE = { low: 'Scarce', medium: 'Normal', high: 'Plentiful' };
+const WATER = { low: 'Little', medium: 'Some', high: 'Lots' };
+
+/** The rules a game was set up with, as label and value, worded as in setup. */
+export function settingsRows(s: Settings): [string, string][] {
+  const size = { small: 'Small', medium: 'Medium', large: 'Large' }[s.map.size];
+  return [
+    ['Level', LEVELS[s.level - 1].label],
+    ['Cities to win', String(s.citiesToWin)],
+    ['Chance', CHANCE[s.chance]],
+    ['Resources', ABUNDANCE[s.abundance]],
+    ['Lands', s.selection === 'pick' ? 'Take turns' : 'Deal'],
+    ['World', s.map.kind === 'classic' ? 'Classic' : `${size}, ${{ low: 'little', medium: 'some', high: 'lots of' }[s.map.water]} water`],
+  ];
+}
 
 export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: Partial<SetupOptions>) => void; destroy: () => void } {
   let opts = o;
@@ -198,7 +233,10 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
   const setSettings = (patch: Partial<Settings>) => {
     const lobby = { ...opts.lobby, settings: { ...opts.lobby.settings, ...patch } };
     // The classic map has islands, so it needs boats.
-    if (lobby.settings.map.kind === 'classic' && lobby.settings.level < 3) lobby.settings.level = 3;
+    if (lobby.settings.map.kind === 'classic' && lobby.settings.level < 3) {
+      if (patch.level) lobby.settings.map = { ...lobby.settings.map, kind: 'random' };
+      else lobby.settings.level = 3;
+    }
     opts.onChange(lobby);
   };
   const setPlayers = (players: PlayerSetup[]) => opts.onChange({ ...opts.lobby, players });
@@ -207,7 +245,7 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
     return h(
       'div.seg',
       options.map((x) =>
-        h('button', { 'aria-pressed': String(x.v === value), disabled: !opts.editable, onclick: () => (play('tap'), on(x.v)) }, x.label),
+        h('button', { 'aria-pressed': String(x.v === value), disabled: !opts.editable, onclick: () => (tick(), on(x.v)) }, x.label),
       ),
     );
   }
@@ -300,17 +338,13 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
               { v: 'large', label: 'Large' },
               { v: 'classic', label: 'Classic' },
             ], (v) => setSettings({ map: v === 'classic' ? { ...s.map, kind: 'classic' } : { ...s.map, kind: 'random', size: v as 'small' } })),
-            h('div.help', s.map.kind === 'classic' ? 'The hand-drawn map from the original 2010 version. Needs boats (Advanced+).' : `${({ small: 24, medium: 34, large: 46 } as Record<string, number>)[s.map.size]} territories.`),
+            h('div.help', s.map.kind === 'classic' ? 'The hand-drawn map from 2010. Needs boats (Advanced+).' : `${({ small: 24, medium: 34, large: 46 } as Record<string, number>)[s.map.size]} lands.`),
           ),
           s.map.kind === 'random'
             ? h(
                 'div.option',
                 h('label', 'Water'),
-                seg(s.map.water, [
-                  { v: 'low', label: 'A little' },
-                  { v: 'medium', label: 'Some' },
-                  { v: 'high', label: 'Lots' },
-                ], (v) => setSettings({ map: { ...s.map, water: v } })),
+                seg(s.map.water, (['low', 'medium', 'high'] as const).map((v) => ({ v, label: WATER[v] })), (v) => setSettings({ map: { ...s.map, water: v } })),
               )
             : null,
           h(
@@ -326,9 +360,10 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
             'div.option',
             h('label', 'Lands'),
             seg(s.selection, [
-              { v: 'pick', label: 'Take turns choosing' },
-              { v: 'deal', label: 'Deal randomly' },
+              { v: 'pick', label: 'Take turns' },
+              { v: 'deal', label: 'Deal' },
             ], (v) => setSettings({ selection: v })),
+            h('div.help', s.selection === 'pick' ? 'Lords take turns claiming lands.' : 'Dealt out fairly at random.'),
           ),
         ),
         h('h2', 'Rules'),
@@ -343,11 +378,7 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
           h(
             'div.option',
             h('label', 'Chance'),
-            seg(s.chance, [
-              { v: 'low', label: 'Low' },
-              { v: 'medium', label: 'Medium' },
-              { v: 'high', label: 'High' },
-            ], (v) => setSettings({ chance: v })),
+            seg(s.chance, (['low', 'medium', 'high'] as const).map((v) => ({ v, label: CHANCE[v] })), (v) => setSettings({ chance: v })),
             h(
               'div.help',
               s.chance === 'low'
@@ -365,11 +396,7 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
           h(
             'div.option',
             h('label', 'Resources'),
-            seg(s.abundance, [
-              { v: 'low', label: 'Scarce' },
-              { v: 'medium', label: 'Normal' },
-              { v: 'high', label: 'Plenty' },
-            ], (v) => setSettings({ abundance: v })),
+            seg(s.abundance, (['low', 'medium', 'high'] as const).map((v) => ({ v, label: ABUNDANCE[v] })), (v) => setSettings({ abundance: v })),
           ),
         ),
         h(

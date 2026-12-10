@@ -135,7 +135,8 @@ class SavePromptState extends State<SavePrompt> {
 class NameField extends StatefulWidget {
   final TextEditingController controller;
   final void Function(String) onSubmitted;
-  const NameField({super.key, required this.controller, required this.onSubmitted});
+  final bool autofocus;
+  const NameField({super.key, required this.controller, required this.onSubmitted, this.autofocus = true});
   @override
   State<NameField> createState() => _NameFieldState();
 }
@@ -146,7 +147,7 @@ class _NameFieldState extends State<NameField> {
   @override
   void initState() {
     super.initState();
-    widget.controller.selection = TextSelection(baseOffset: 0, extentOffset: widget.controller.text.length);
+    if (widget.autofocus) widget.controller.selection = TextSelection(baseOffset: 0, extentOffset: widget.controller.text.length);
     _focus.addListener(() => setState(() {}));
   }
 
@@ -176,7 +177,7 @@ class _NameFieldState extends State<NameField> {
       child: EditableText(
         controller: widget.controller,
         focusNode: _focus,
-        autofocus: true,
+        autofocus: widget.autofocus,
         style: DefaultTextStyle.of(context).style.merge(const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: textColor)),
         cursorColor: accent,
         backgroundCursorColor: muted,

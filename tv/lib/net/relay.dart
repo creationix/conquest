@@ -57,12 +57,23 @@ class RelayError implements Exception {
   String toString() => message;
 }
 
+/// A room shown to devices on the same network as its host.
+class NearbyRoom {
+  final String code;
+  final Map<String, dynamic> info;
+  NearbyRoom(this.code, this.info);
+}
+
 abstract class Relay {
   /// A new room, with [code] if it is free (to reopen a saved game), or a fresh one.
   Future<RelayRoom> create({String? code});
 
   /// The room with this code; throws [RelayError] when there is none.
   Future<RelayRoom> join(String code);
+
+  /// The rooms announced on this device's networks: at once, and again on
+  /// each change, until the subscription is cancelled.
+  Stream<List<NearbyRoom>> nearby();
 }
 
 abstract class RelayRoom {
@@ -76,6 +87,10 @@ abstract class RelayRoom {
 
   /// To one member, or (with no [to]) to everyone else.
   void send(Object? data, {String? to});
+
+  /// Show this room to devices on the same network, described by [info];
+  /// again, to change what it says.
+  void announce(Map<String, Object?> info);
   void close();
 }
 
@@ -100,6 +115,32 @@ String normalizeCode(String text) {
 class LocalRelay implements Relay {
   final _rooms = <String, _LocalRoom>{};
   var _next = 0;
+  final _watchers = <StreamController<List<NearbyRoom>>>{};
+
+  @override
+  Stream<List<NearbyRoom>> nearby() {
+    late final StreamController<List<NearbyRoom>> c;
+    c = StreamController(
+      onListen: () {
+        _watchers.add(c);
+        c.add(_announced());
+      },
+      onCancel: () => _watchers.remove(c),
+    );
+    return c.stream;
+  }
+
+  List<NearbyRoom> _announced() => [
+    for (final r in _rooms.values)
+      if (r.info case final info?) NearbyRoom(r.code, info),
+  ];
+
+  void _nearbyChanged() {
+    final rooms = _announced();
+    for (final c in _watchers) {
+      scheduleMicrotask(() => c.add(rooms));
+    }
+  }
 
   @override
   Future<RelayRoom> create({String? code}) async {
@@ -127,6 +168,7 @@ class LocalRelay implements Relay {
   void restart() {
     final rooms = _rooms.values.toList();
     _rooms.clear();
+    _nearbyChanged();
     for (final room in rooms) {
       for (final m in room.members.values) {
         m._emit(RelayClosed('expired'));
@@ -144,6 +186,7 @@ class _LocalRoom {
   final LocalRelay relay;
   final String code;
   final members = <String, _LocalMember>{};
+  Map<String, dynamic>? info;
   _LocalRoom(this.relay, this.code);
 
   _LocalMember _add(String id) {
@@ -168,7 +211,10 @@ class _LocalRoom {
     for (final other in members.values) {
       other._emit(RelayLeave(id));
     }
-    if (members.isEmpty && identical(relay._rooms[code], this)) relay._rooms.remove(code);
+    if (members.isEmpty && identical(relay._rooms[code], this)) {
+      relay._rooms.remove(code);
+      if (info != null) relay._nearbyChanged();
+    }
   }
 }
 
@@ -198,6 +244,12 @@ class _LocalMember implements RelayRoom {
       if (m.id == id || (to != null && m.id != to)) continue;
       m._emit(RelayMessage(id, jsonDecode(wire)));
     }
+  }
+
+  @override
+  void announce(Map<String, Object?> info) {
+    room.info = jsonDecode(jsonEncode(info)) as Map<String, dynamic>;
+    room.relay._nearbyChanged();
   }
 
   @override

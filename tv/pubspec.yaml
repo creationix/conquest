@@ -35,6 +35,8 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   shared_preferences: ^2.5.6
+  # The browser's WebSocket, fetch and Web Audio, for the web build (lib/platform/).
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

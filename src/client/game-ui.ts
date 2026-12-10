@@ -29,6 +29,7 @@ import {
   GOODS,
   type Action,
   type Force,
+  type GameEvent,
   type GameState,
   type Item,
   type LoggedEvent,
@@ -37,12 +38,13 @@ import {
   type Phase,
   type Stock,
 } from '../engine/types.ts';
-import { cycle, level, levelLabel, play, setMood, setMusicActive } from './audio.ts';
+import { ambienceOn, battleWon, gameOpen, musicOn, play, playMusic, setAmbience, setMusic, setSoundLevel, soundLevel, tick, type SoundLevel } from './audio.ts';
 import { closeDialog, h, mount, openDialog, svgIcon } from './dom.ts';
-import { GOOD_LABELS, ICONS, STROKED, type IconName } from './icons.ts';
+import { GOOD_COLORS, GOOD_LABELS, ICONS, STROKED, type IconName } from './icons.ts';
 import { MapRenderer, type Highlight } from './renderer.ts';
 import { showRules } from './rules-ui.ts';
-import type { NetSession, Session } from './session.ts';
+import { setSpeed, speed, type NetSession, type Session, type Speed } from './session.ts';
+import { LEVELS, settingsRows } from './setup-ui.ts';
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './pwa.ts';
 
 type ShipKind = Move['kind'];
@@ -178,7 +180,7 @@ export class GameScreen {
     this.handoffSeen = state.eventCount - 1;
     this.renderer.setState(state);
     this.unsub = session.subscribe((s) => this.onState(s));
-    setMusicActive(true);
+    gameOpen(true);
     window.addEventListener('resize', this.layout);
     this.render();
   }
@@ -187,7 +189,7 @@ export class GameScreen {
 
   destroy() {
     if (this.handoffTimer) clearTimeout(this.handoffTimer);
-    setMusicActive(false);
+    gameOpen(false);
     if (this.bannerTimer) clearTimeout(this.bannerTimer);
     this.offFullscreen();
     this.unsub();
@@ -230,68 +232,134 @@ export class GameScreen {
     const fresh = s.log.filter((e) => e.n > this.lastEvent);
     if (fresh.length) this.lastEvent = fresh[fresh.length - 1].n;
     this.renderer.setState(s);
-    this.renderer.animateEvents(fresh);
+    this.renderer.animateEvents(fresh, false);
     this.announce(fresh);
+    this.showHarvest(fresh);
     this.render();
   }
 
+  // ---------------------------------------------------------------------------
+  // Production, one land at a time (its "+N" on the map and its good's sound),
+  // before anything else goes on: the computer waits, and so does the hand-off.
+
+  private harvest: LoggedEvent['event'][] | null = null;
+  private harvestShown = 0;
+  private harvestTimer: ReturnType<typeof setTimeout> | null = null;
+  private pausedFor = new Set<string>();
+
+  /** The computer waits while anything here asks it to (a menu, the harvest). */
+  private pause(why: string, on: boolean) {
+    if (on) this.pausedFor.add(why);
+    else this.pausedFor.delete(why);
+    this.session.setPaused?.(this.pausedFor.size > 0);
+  }
+
+  private showHarvest(events: LoggedEvent[]) {
+    const steps = harvestSteps(events, this.state.order);
+    if (!steps.length) return;
+    if (this.harvestTimer) clearTimeout(this.harvestTimer);
+    this.harvest = steps;
+    this.harvestShown = 0;
+    this.pause('harvest', true);
+    this.harvestNext();
+  }
+
+  private harvestNext = () => {
+    const steps = this.harvest;
+    if (!steps) return;
+    if (this.harvestShown >= steps.length) return this.harvestDone();
+    const e = steps[this.harvestShown++] as Extract<GameEvent, { kind: 'produce' | 'horse' }>;
+    const good = e.kind === 'horse' ? 'horses' : e.good;
+    this.renderer.floatLabel(e.territory, `+${e.kind === 'horse' ? 1 : e.amount}`, GOOD_COLORS[good], good === 'horses' ? 'horse' : good);
+    play(good, { gain: 0.85 });
+    this.render();
+    this.harvestTimer = setTimeout(this.harvestNext, HARVEST_STEP);
+  };
+
+  /** The rest of the harvest at once. */
+  private harvestDone = () => {
+    if (this.harvestTimer) clearTimeout(this.harvestTimer);
+    this.harvestTimer = null;
+    this.harvest = null;
+    this.pause('harvest', false);
+    this.render();
+  };
+
+  private renderHarvest(panel: HTMLElement): Highlight {
+    const shown = this.harvest!.slice(0, this.harvestShown) as Extract<GameEvent, { kind: 'produce' | 'horse' }>[];
+    const now = shown[shown.length - 1];
+    const goodOf = (e: (typeof shown)[number]) => (e.kind === 'horse' ? 'horses' : e.good);
+    const amount = (e: (typeof shown)[number]) => (e.kind === 'horse' ? 1 : e.amount);
+    // Each lord's harvest so far, good by good.
+    const totals = new Map<number, Map<string, number>>();
+    for (const e of shown) {
+      const t = totals.get(e.player) ?? new Map<string, number>();
+      totals.set(e.player, t);
+      t.set(goodOf(e), (t.get(goodOf(e)) ?? 0) + amount(e));
+    }
+    mount(
+      panel,
+      this.who(now?.player ?? -1, 'Production', 'The harvest comes in, land by land.'),
+      now
+        ? h(
+            'div.harvest-now',
+            harvestIcon(goodOf(now)),
+            h('div', h('b', this.tname(now.territory)), h('div', { style: { color: this.color(now.player).fill, fontWeight: '700' } }, `${this.player(now.player).name} +${amount(now)} ${goodOf(now)}`)),
+          )
+        : null,
+      [...totals].map(([p, goods]) =>
+        h(
+          'div.harvest-lord',
+          h('span.dot', { style: { background: this.color(p).fill } }),
+          h('b', this.player(p).name),
+          HARVEST_ORDER.filter((g) => goods.has(g)).map((g) => h('span', harvestIcon(g, true), String(goods.get(g)))),
+        ),
+      ),
+      h('div.actions', h('button.primary', { onclick: this.harvestDone }, 'Skip ahead')),
+    );
+    return { selected: now ? [now.territory] : [] };
+  }
+
+  /**
+   * Messages and sounds for what just happened, as on the TV. People's moves
+   * sound in full. The computer moves quickly, so its routine moves (claims,
+   * weapons, boats, shipments, trades among themselves) are silent, and only
+   * what matters is heard: a city, a battle's outcome, a lord falling.
+   */
   private announce(events: LoggedEvent[]) {
-    // Each kind of event has its own sound. Sounds in one batch are spaced
-    // out (cue after the year bell, production one site at a time).
-    let cueDelay = 0;
-    let produced = 0;
-    const colorOf = (p: number) => (p >= 0 ? this.player(p).color : 3);
-    const local = (p: number) => p >= 0 && this.session.controls(p);
+    let delay = 0;
+    const person = (p: number) => p >= 0 && this.session.controls(p);
+    const local = person;
     for (const { event: e } of events) {
       switch (e.kind) {
         case 'year':
-          this.banner({ icon: 'bell', title: `Year ${e.year}`, sub: 'The seasons turn.', sound: 'newYear' });
-          cueDelay = 2.4;
+          play('year', { gain: 0.9, delay, duck: true });
+          this.banner({ icon: 'bell', title: `Year ${e.year}`, sub: 'The seasons turn.' });
           break;
         case 'phase':
           if (e.skipped) {
-            const why: Partial<Record<Phase, { title: string; sub: string; sound: 'winter' | 'roadsClosed' | 'storm'; icon: IconName }>> = {
-              production: { title: 'A hard winter', sub: 'No production this year.', sound: 'winter', icon: 'timber' },
-              trade: { title: 'The roads are closed', sub: 'No trading this year.', sound: 'roadsClosed', icon: 'trade' },
-              shipment: { title: 'Storms at sea', sub: 'No shipments this year.', sound: 'storm', icon: 'boat' },
+            play('skipped', { delay, duck: true });
+            const why: Partial<Record<Phase, { title: string; sub: string; icon: IconName }>> = {
+              production: { title: 'A hard winter', sub: 'No production this year.', icon: 'timber' },
+              trade: { title: 'The roads are closed', sub: 'No trading this year.', icon: 'trade' },
+              shipment: { title: 'Storms at sea', sub: 'No shipments this year.', icon: 'boat' },
             };
             const w = why[e.phase];
             if (w) this.banner(w);
             else this.toast(`${PHASE_NAMES[e.phase]} skipped`);
-          } else {
-            const cue: Partial<Record<Phase, Parameters<typeof play>[0]>> = {
-              development: 'cueBuild',
-              production: 'cueHarvest',
-              trade: 'cueMarket',
-              shipment: 'cueSail',
-              conquest: 'cueWar',
-            };
-            const c = cue[e.phase];
-            if (c) play(c, { delay: cueDelay });
           }
-          cueDelay += 0.9;
           break;
         case 'deal':
-          play('bell');
           this.toast('The lands have been dealt out.');
           break;
         case 'pick':
-          play('flag', { variant: colorOf(e.player) });
+          if (person(e.player)) play('claim', { delay });
           break;
         case 'stockpile':
-          play('chest', { variant: colorOf(e.player) });
-          break;
-        case 'produce':
-          // One sound per site, in step with the floating labels (at most a dozen).
-          if (produced < 12) play(e.good, { delay: cueDelay + 0.3 + produced * 0.11 });
-          produced++;
-          break;
-        case 'horse':
-          if (produced < 12) play('hooves', { delay: cueDelay + 0.3 + produced * 0.11 });
-          produced++;
+          if (person(e.player)) play('stockpile', { delay });
           break;
         case 'build':
-          play(e.item, { variant: colorOf(e.player) });
+          if (person(e.player)) play(e.item === 'city' ? 'build' : e.item === 'weapon' ? 'weapon' : 'boat', { delay, duck: e.item === 'city' });
           this.toast(`${this.player(e.player).name} built a ${ITEM_LABEL[e.item].toLowerCase()} in ${this.tname(e.territory)}`, false, e.player);
           break;
         case 'trade':
@@ -300,7 +368,7 @@ export class GameScreen {
             this.ui.give = emptyStock();
             this.ui.get = emptyStock();
           }
-          play('trade');
+          if (person(e.from) || person(e.to)) play('trade', { gain: 0.9 });
           this.toast(`${this.player(e.from).name} and ${this.player(e.to).name} made a trade`, false, e.from);
           break;
         case 'offer':
@@ -312,38 +380,35 @@ export class GameScreen {
           break;
         case 'declined':
           if (local(e.from)) this.lastDeclined = e.to;
-          if (local(e.from) || local(e.to)) {
-            play('decline');
-            this.toast(`${this.player(e.to).name} turned down ${this.player(e.from).name}'s offer`, false, e.to);
-          }
+          if (local(e.from) || local(e.to)) this.toast(`${this.player(e.to).name} turned down ${this.player(e.from).name}'s offer`, false, e.to);
           break;
         case 'ship': {
-          const sound = { stockpile: 'chest', weapon: 'weapon', horse: 'hooves', boat: 'splash' } as const;
-          play(sound[e.move.kind], { variant: colorOf(e.player) });
+          if (person(e.player)) play(e.move.kind === 'stockpile' ? 'stockpile' : e.move.kind === 'boat' ? 'boat' : 'march', { delay });
           if (e.move.kind === 'stockpile') this.toast(`${this.player(e.player).name} moved their stockpile`, false, e.player);
           else this.toast(`${this.player(e.player).name} moved a ${e.move.kind} to ${this.tname(e.move.to)}`, false, e.player);
           break;
         }
         case 'battle': {
           this.lastBattleAt = performance.now();
-          // Bigger battles get bigger drums; the result depends on whose side you're on.
-          play('battle', { strength: (e.attack + e.defense) / 16 });
+          // One sound per battle: the attack won, an upbeat march; it failed, the sad chord.
+          if (e.won) battleWon(delay + 200);
+          else play('repelled', { delay: delay + 200, duck: true });
+          delay += 900;
           const a = this.player(e.attacker).name;
           const d = e.defender < 0 ? 'the locals' : this.player(e.defender).name;
           // The totals and odds actually rolled, after any allies joined in.
           const odds = `${e.attack} vs ${e.defense}` + (e.odds > 0 && e.odds < 1 ? `, ${Math.round(e.odds * 100)}% odds` : '');
-          const outcome = !e.won ? 'repel' : local(e.attacker) ? 'triumph' : local(e.defender) ? 'loss' : 'win';
-          if (!e.looted) play(outcome, { delay: 0.75 });
           if (e.won) this.toast(`${a} conquered ${this.tname(e.target)} from ${d} (${odds})`, false, e.attacker);
           else this.toast(`${d} held ${this.tname(e.target)} against ${a} (${odds})`, false, e.defender);
           if (e.looted) {
             const loot = GOODS.filter((g) => e.looted![g] > 0).map((g) => `${e.looted![g]} ${g}`).join(', ');
-            this.banner({ icon: 'stockpile', title: 'Stockpile captured!', sub: `${a} seized ${d}'s treasure${loot ? ': ' + loot : ''}.`, sound: 'plunder', player: e.attacker, delay: 0.75 });
+            this.banner({ icon: 'stockpile', title: 'Stockpile captured!', sub: `${a} seized ${d}'s treasure${loot ? ': ' + loot : ''}.`, player: e.attacker, delay: 0.75 });
           }
           break;
         }
         case 'eliminated':
-          this.banner({ icon: 'shield', title: `${this.player(e.player).name} is defeated`, sub: 'Driven from the map.', sound: 'gong', player: e.player, delay: 1.2 });
+          play('eliminated', { gain: person(e.player) ? 1 : 0.7, delay: delay + 600, duck: true });
+          this.banner({ icon: 'shield', title: `${this.player(e.player).name} is defeated`, sub: 'Driven from the map.', player: e.player, delay: 1.2 });
           break;
         case 'pass':
           if (e.reason && e.reason !== 'no shipment') this.toast(e.reason, false, e.player);
@@ -352,9 +417,8 @@ export class GameScreen {
           }
           break;
         case 'win':
-          // Background music steps aside for the victory song.
-          setMusicActive(false);
-          play('victory', { delay: 0.4 });
+          // Every land turns to the winner, slowly, to Bach.
+          playMusic('prelude', { gain: 0.7, delay: delay + 400 });
           this.renderer.celebrate(e.player);
           this.gameOverAt = performance.now() + 5500;
           break;
@@ -363,7 +427,7 @@ export class GameScreen {
   }
 
   // Big announcements: shown one after another, each for a few seconds with its own tune.
-  private banners: { icon: IconName; title: string; sub: string; sound: Parameters<typeof play>[0]; player?: number; delay?: number }[] = [];
+  private banners: { icon: IconName; title: string; sub: string; player?: number; delay?: number }[] = [];
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
 
   private banner(b: GameScreen['banners'][number]) {
@@ -383,7 +447,6 @@ export class GameScreen {
       return;
     }
     const start = () => {
-      play(b.sound);
       const color = b.player !== undefined ? this.color(b.player).fill : 'var(--accent)';
       mount(el, h('div.badge', { style: { background: color } }, icon(b.icon)), h('div', h('div.title', b.title), h('div.sub', b.sub)));
       el.hidden = false;
@@ -618,8 +681,6 @@ export class GameScreen {
       this.ui = { ...freshUi(key), ...keep };
     }
     this.boatGhosts = [];
-    // Music turns martial during conquest.
-    setMood(s.phase === 'conquest' ? 'war' : 'peace');
     this.renderBrand();
     this.renderNotes();
     this.renderRoster(act?.seat ?? -1);
@@ -632,6 +693,12 @@ export class GameScreen {
       return;
     }
     this.el.panel.hidden = false;
+    if (this.harvest) {
+      this.el.overlay.hidden = true;
+      this.renderer.setHighlight(this.renderHarvest(this.el.panel));
+      this.layout();
+      return;
+    }
     // Hand the device over when a different person needs to act.
     const multi = this.localSeats().length > 1;
     const handKey = act ? `${act.seat}:${act.role}:${s.phase}:${s.year}` : '';
@@ -1068,7 +1135,7 @@ export class GameScreen {
             ui.item = item;
             ui.sel = null;
             ui.pay = null;
-            play('tap');
+            tick();
             this.render();
           },
         },
@@ -1409,7 +1476,7 @@ export class GameScreen {
     const choices = kinds.map((k) =>
       h(
         'button',
-        { 'aria-pressed': String(ship.kind === k), disabled: !avail(k), onclick: () => ((ui.ship = { kind: k, from: null, to: null, horse: false, weapon: false }), play('tap'), this.render()) },
+        { 'aria-pressed': String(ship.kind === k), disabled: !avail(k), onclick: () => ((ui.ship = { kind: k, from: null, to: null, horse: false, weapon: false }), tick(), this.render()) },
         icon(kindIcon[k]),
         h('b', kindLabel[k]),
       ),
@@ -1773,7 +1840,7 @@ export class GameScreen {
         const max = Math.max(...variants.map((v) => v.bonus));
         const row = h(
           'button',
-          { 'aria-pressed': String(isChosen), onclick: () => ((ui.force = this.bestVariant(options, g)), play('tap'), this.render()) },
+          { 'aria-pressed': String(isChosen), onclick: () => ((ui.force = this.bestVariant(options, g)), tick(), this.render()) },
           h('b', shown.label),
           h('small', (shown.place ? `${shown.place} · ` : '') + (isChosen || max === shown.bonus ? bonusText(shown.bonus, shown) : `up to +${max}`)),
         );
@@ -1794,7 +1861,7 @@ export class GameScreen {
                   onclick: () => {
                     const want = current.cargo.includes(c) ? current.cargo.filter((x) => x !== c) : [...current.cargo, c];
                     ui.force = this.variantWith(options, g, want);
-                    play('tap');
+                    tick();
                     this.render();
                   },
                 },
@@ -1948,7 +2015,7 @@ export class GameScreen {
     const ghost = this.boatGhosts.find((g) => g.cell === cell);
     if (ghost) {
       ui.sea = ghost.sea;
-      play('tap');
+      tick();
       this.render();
       return;
     }
@@ -1956,7 +2023,7 @@ export class GameScreen {
       this.setInfo(null);
       return;
     }
-    play('tap');
+    tick();
     if (!act) {
       this.setInfo(ui.info === t ? null : t);
       return;
@@ -2084,7 +2151,7 @@ export class GameScreen {
                 this.handoffDone = key;
                 this.handoffSeen = this.state.eventCount - 1;
                 this.lastSeat = seat;
-                play('turn', { variant: p.color });
+                play('turn', { gain: 0.8 });
                 this.render();
               },
             },
@@ -2148,29 +2215,58 @@ export class GameScreen {
   private openMenu() {
     const s = this.state;
     const dlg = h('dialog') as HTMLDialogElement;
-    const close = () => closeDialog(dlg);
+    // The computer waits while the menu is open.
+    this.pause('menu', true);
+    const resume = () => this.pause('menu', false);
+    dlg.addEventListener('close', resume);
+    const close = () => (closeDialog(dlg), resume());
     const resignable = this.localSeats();
+    const sub = { style: { margin: '16px 0 6px', fontSize: '13px', letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--muted)' } };
     dlg.appendChild(
       h(
         'div',
         h('div.row', h('h2', { style: { margin: '0' } }, 'Menu'), h('span.spacer'), h('button.quiet', { onclick: close, 'aria-label': 'Close' }, icon('close'))),
+        h('p.muted', { style: { margin: '4px 0 0' } }, `Game ${s.settings.seed}`),
         // Network games: the code, so a device that dropped out can rejoin.
         this.session.code ? h('p.muted', { style: { margin: '8px 0 0' } }, 'Game code: ', h('b.code-inline', this.session.code)) : null,
+        h('h3', sub, 'Game settings'),
+        h(
+          'div.settings-list',
+          settingsRows(s.settings).map(([label, value]) => h('span', h('span.muted', label + ' '), h('b', value))),
+        ),
+        h('p.muted', { style: { fontSize: '13px', margin: '6px 0 0' } }, LEVELS[s.settings.level - 1].help),
         this.playersSection(close),
+        // One device: anyone can hand a lord to the computer or take it back.
+        s.phase !== 'over' && this.session.kind === 'local'
+          ? [
+              h('h3', sub, 'Who plays each lord'),
+              s.players
+                .filter((p) => p.alive)
+                .map((p) =>
+                  h(
+                    'div.offer',
+                    h('span.dot', { style: { background: this.color(p.id).fill } }),
+                    h('b', p.name),
+                    h('span.spacer'),
+                    choice(p.ai, [false, true], (ai) => (ai ? 'Computer' : 'Person'), (ai) => this.act({ type: 'setAi', player: p.id, ai })),
+                  ),
+                ),
+              h('h3', sub, 'Computer speed'),
+              choice(speed(), ['slow', 'normal', 'fast'] as Speed[], (v) => v[0].toUpperCase() + v.slice(1), setSpeed),
+              h('p.muted', { style: { fontSize: '13px', margin: '6px 0 0' } }, 'How long computer lords pause to show each move.'),
+            ]
+          : null,
         h(
           'div',
           { style: { display: 'grid', gap: '10px', marginTop: '16px' } },
-          h('button', { onclick: () => (close(), showRules()) }, icon('scroll'), 'How to play'),
-          h(
-            'div.row',
-            { style: { gap: '10px' } },
-            audioButton('sound'),
-            audioButton('music'),
-          ),
+          h('button', { onclick: () => (close(), showRules(s.settings.level)) }, icon('scroll'), 'How to play'),
+          h('h3', sub, 'Sound'),
+          soundSettings(),
           canFullscreen()
             ? h('button', { onclick: () => (close(), toggleFullscreen()) }, icon(isFullscreen() ? 'exitFullscreen' : 'fullscreen'), isFullscreen() ? 'Leave full screen' : 'Full screen')
             : null,
-          s.phase !== 'over'
+          // Network games: hand this device's lords to the computer (one device: above).
+          s.phase !== 'over' && this.session.kind !== 'local'
             ? resignable.map((seat) =>
                 h(
                   'button',
@@ -2186,12 +2282,6 @@ export class GameScreen {
                   `Let the computer play for ${this.player(seat).name}`,
                 ),
               )
-            : null,
-          // Single device: anyone can take a computer-played lord back.
-          s.phase !== 'over' && this.session.kind === 'local'
-            ? s.players
-                .filter((p) => p.alive && p.ai)
-                .map((p) => h('button', { onclick: () => (close(), this.act({ type: 'setAi', player: p.id, ai: false })) }, icon('device'), `Play ${p.name} myself`))
             : null,
           s.phase !== 'over'
             ? resignable.map((seat) =>
@@ -2214,7 +2304,7 @@ export class GameScreen {
             'button',
             { onclick: () => (close(), this.onExit()) },
             // A finished game has nothing left to save.
-            s.phase === 'over' ? 'Back to the menu' : this.session.kind === 'local' ? 'Save and leave' : 'Leave (the game keeps going)',
+            s.phase === 'over' ? 'Back to the menu' : this.session.kind === 'local' ? 'Leave this game' : 'Leave (the game keeps going)',
           ),
         ),
       ),
@@ -2223,15 +2313,55 @@ export class GameScreen {
   }
 }
 
-/** A button that cycles Sound or Music through Off / Soft / Full. */
-export function audioButton(kind: 'sound' | 'music') {
-  const ico = () => icon(kind === 'music' ? 'music' : level(kind) === 'off' ? 'mute' : 'sound');
-  const btn = h('button', { style: { flex: '1' } }, ico(), levelLabel(kind));
-  btn.addEventListener('click', () => {
-    cycle(kind);
-    btn.replaceChildren(ico(), levelLabel(kind));
-  });
-  return btn;
+/** A row of buttons, one pressed: a setting changed in place. */
+function choice<T>(value: T, values: T[], label: (v: T) => string, on: (v: T) => void): HTMLElement {
+  const el = h('div.seg');
+  const render = () =>
+    mount(
+      el,
+      values.map((v) =>
+        h(
+          'button',
+          {
+            'aria-pressed': String(v === value),
+            onclick: () => {
+              if (v === value) return;
+              value = v;
+              on(v);
+              render();
+            },
+          },
+          label(v),
+        ),
+      ),
+    );
+  render();
+  return el;
+}
+
+/** Sound, wind and sea, and music, as on the TV. */
+export function soundSettings(): HTMLElement {
+  const row = (label: string, control: HTMLElement, help: string) =>
+    h('div.sound-row', h('b', label), control, h('p.muted', { style: { fontSize: '13px', margin: '2px 0 0' } }, help));
+  const names: Record<SoundLevel, string> = { off: 'Off', soft: 'Soft', full: 'Full' };
+  return h(
+    'div',
+    row('Sound', choice(soundLevel(), ['off', 'soft', 'full'] as SoundLevel[], (v) => names[v], setSoundLevel), 'Soft suits evenings; Full brings out a subwoofer.'),
+    row('Wind and sea', choice(ambienceOn(), [true, false], (v) => (v ? 'On' : 'Off'), setAmbience), 'A quiet background during the game.'),
+    row('Music', choice(musicOn(), [true, false], (v) => (v ? 'On' : 'Off'), setMusic), 'A march for each battle you win, Bach for the final victory.'),
+    h(
+      'div.row',
+      { style: { gap: '6px', marginTop: '6px', flexWrap: 'wrap' } },
+      (
+        [
+          ['Anchors Aweigh', 'anchors'],
+          ['La Marseillaise', 'marseillaise'],
+          ['Victory', 'victory'],
+          ['Bach', 'prelude'],
+        ] as const
+      ).map(([label, name]) => h('button.small', { onclick: () => playMusic(name, { force: true, gain: name === 'prelude' ? 0.7 : 0.85 }) }, icon('music'), label)),
+    ),
+  );
 }
 
 function goodIcon(g: string) {
@@ -2266,4 +2396,25 @@ function costText(cost: Stock) {
   const used = GOODS.filter((g) => cost[g] > 0);
   if (used.length === GOODS.length && used.every((g) => cost[g] === 1)) return '1 of each';
   return used.map((g) => (cost[g] === 1 && used.length > 1 ? g : `${cost[g]} ${g}`)).join(' + ');
+}
+
+/** The goods of a harvest, in the order each lord's are shown, and how long each land is shown. */
+const HARVEST_ORDER = ['gold', 'iron', 'coal', 'timber', 'horses'];
+const HARVEST_STEP = 900;
+
+/** The harvest in these events, one land at a time: lord by lord in turn order, each lord's goods in order. */
+export function harvestSteps(events: LoggedEvent[], order: number[]): GameEvent[] {
+  const goodOf = (e: GameEvent) => (e.kind === 'produce' ? e.good : e.kind === 'horse' ? 'horses' : null);
+  const lord = (p: number) => (order.indexOf(p) < 0 ? order.length + p : order.indexOf(p));
+  return events
+    .map((le) => le.event)
+    .filter((e): e is Extract<GameEvent, { kind: 'produce' | 'horse' }> => goodOf(e) !== null)
+    .sort((a, b) => lord(a.player) - lord(b.player) || HARVEST_ORDER.indexOf(goodOf(a)!) - HARVEST_ORDER.indexOf(goodOf(b)!) || a.territory - b.territory);
+}
+
+function harvestIcon(good: string, small = false) {
+  const el = icon(good === 'horses' ? 'horse' : (good as IconName));
+  el.style.fill = GOOD_COLORS[good as keyof typeof GOOD_COLORS];
+  if (small) Object.assign(el.style, { width: '15px', height: '15px' });
+  return el;
 }

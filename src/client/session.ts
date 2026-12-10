@@ -6,6 +6,7 @@ import { GameHost } from '../engine/host.ts';
 import type { NetGame } from '../net/net.ts';
 import type { Room } from '../net/room.ts';
 import type { Action, GameState } from '../engine/types.ts';
+import { saveGame } from './saves.ts';
 
 export interface Session {
   kind: 'local' | 'net';
@@ -18,50 +19,58 @@ export interface Session {
   subscribe(fn: (state: GameState) => void): () => void;
   /** Network games: the code other devices use to join. */
   readonly code?: string;
+  /** One device: the computer waits while this is on (a menu is open). */
+  setPaused?(paused: boolean): void;
   /** Called for errors that come back asynchronously (network). */
   onError?: (message: string) => void;
   close(): void;
 }
 
 // ---------------------------------------------------------------------------
-// Persistence
+// Computer speed, as on the TV: how long computer lords pause on each move.
 
-const SAVE_KEY = 'conquest-save-v2';
+export type Speed = 'slow' | 'normal' | 'fast';
+export const SPEEDS: Record<Speed, number> = { slow: 1.6, normal: 1, fast: 0.55 };
 
-export function loadSave(): GameState | null {
+export function speed(): Speed {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    const state = raw ? (JSON.parse(raw) as GameState) : null;
-    return state && state.v === 1 && state.phase !== 'over' ? state : null;
+    const v = localStorage.getItem('conquest-speed');
+    if (v === 'slow' || v === 'fast') return v;
   } catch {
-    return null;
+    /* ignore */
   }
+  return 'normal';
 }
 
-export function clearSave() {
+export function setSpeed(v: Speed) {
   try {
-    localStorage.removeItem(SAVE_KEY);
+    localStorage.setItem('conquest-speed', v);
   } catch {
-    /* storage may be unavailable */
+    /* ignore */
   }
+  for (const fn of speedListeners) fn(v);
 }
 
-function save(state: GameState) {
-  try {
-    if (state.phase === 'over') localStorage.removeItem(SAVE_KEY);
-    else localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-  } catch {
-    /* storage may be unavailable */
-  }
-}
+const speedListeners = new Set<(v: Speed) => void>();
 
 export class LocalSession implements Session {
   kind = 'local' as const;
   host: GameHost;
-  constructor(state: GameState) {
-    this.host = new GameHost(state);
-    this.host.subscribe(save);
-    save(state);
+  private offSpeed: () => void;
+  /** Its saved game (see saves.ts). */
+  readonly id: string;
+  constructor(state: GameState, id: string) {
+    this.id = id;
+    this.host = new GameHost(state, { pace: SPEEDS[speed()] });
+    this.host.subscribe((s) => saveGame(id, s));
+    saveGame(id, state);
+    const onSpeed = (v: Speed) => this.host.setPace(SPEEDS[v]);
+    speedListeners.add(onSpeed);
+    this.offSpeed = () => speedListeners.delete(onSpeed);
+  }
+  /** The computer waits while the menu is open. */
+  setPaused(paused: boolean) {
+    this.host.setPaused(paused);
   }
   get state() {
     return this.host.state;
@@ -80,6 +89,7 @@ export class LocalSession implements Session {
     return this.host.subscribe(fn);
   }
   close() {
+    this.offSpeed();
     this.host.stop();
   }
 }

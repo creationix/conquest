@@ -1,6 +1,7 @@
 // The game's sound: WAVs for the remote, for events and for music, and a WAV
 // loop of wind and sea under the map. All made by tool/sounds.dart. No AAC:
-// some TVs decode it on a DSP that fails and silences the whole TV.
+// some TVs decode it on a DSP that fails and silences the whole TV. A web page
+// plays the same sounds as AAC instead, through platform.dart.
 //
 // Sound is Off / Soft / Full (Soft to start) and the ambience On / Off. The
 // rules for not being annoying live here: the cursor tick is rate-limited and
@@ -13,9 +14,12 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../platform/platform.dart';
 
 enum SoundLevel { off, soft, full }
 
@@ -35,8 +39,8 @@ class Sound with WidgetsBindingObserver {
 
   static const _instant = {'tick0': 4, 'tick1': 4, 'tick2': 4, 'focus': 3, 'select': 2, 'back': 2, 'error': 2};
   static final _pools = <String, AudioPool>{};
-  static final _playing = <AudioPlayer>[];
-  static AudioPlayer? _loop;
+  static final _playing = <Voice>[];
+  static Voice? _loop;
   static bool _loopWanted = false, _foreground = true;
   static double _duck = 1;
   static Timer? _unduck;
@@ -47,15 +51,25 @@ class Sound with WidgetsBindingObserver {
 
   static Future<void> init() async {
     // Widget tests have no audio.
-    if (Platform.environment.containsKey('FLUTTER_TEST') || !(Platform.isAndroid || Platform.isMacOS)) return;
+    if (!kIsWeb && (Platform.environment.containsKey('FLUTTER_TEST') || !(Platform.isAndroid || Platform.isMacOS))) return;
     try {
       _prefs = await SharedPreferences.getInstance();
       level = SoundLevel.values.asNameMap()[_prefs!.getString('sound')] ?? SoundLevel.soft;
       ambience = _prefs!.getBool('ambience') ?? true;
       music = _prefs!.getBool('music') ?? true;
-      await AudioPlayer.global.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build());
-      for (final e in _instant.entries) {
-        _pools[e.key] = await AudioPool.create(source: AssetSource('sounds/${e.key}.wav'), maxPlayers: e.value);
+      if (kIsWeb) {
+        final assets = (await AssetManifest.loadFromAssetBundle(rootBundle)).listAssets();
+        final names = [
+          for (final a in assets)
+            if (a.startsWith('assets/sounds/')) a.split('/').last.replaceFirst('.wav', ''),
+        ];
+        // The wind and sea start once they've loaded.
+        PageSound.init(names).then((_) => _syncLoop());
+      } else {
+        await AudioPlayer.global.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build());
+        for (final e in _instant.entries) {
+          _pools[e.key] = await AudioPool.create(source: AssetSource('sounds/${e.key}.wav'), maxPlayers: e.value);
+        }
       }
       _enabled = true;
       WidgetsBinding.instance.addObserver(_i);
@@ -78,10 +92,8 @@ class Sound with WidgetsBindingObserver {
     _syncLoop();
   }
 
-  /// A player that doesn't ask for its position every frame: by default each
-  /// playing sound does, through Android's main thread, which made a busy TV
-  /// stutter. Nothing here needs the position.
-  static AudioPlayer _player() => AudioPlayer()..positionUpdater = null;
+  /// Starts a sound: on a page through Web Audio, in the apps through audioplayers.
+  static Voice? _start(String name, double volume, {bool loop = false}) => kIsWeb ? PageSound.play(name, volume, loop: loop) : _PlayerVoice(name, volume, loop);
 
   static void setMusic(bool on) {
     music = on;
@@ -89,7 +101,7 @@ class Sound with WidgetsBindingObserver {
     if (!on) stopMusic();
   }
 
-  static AudioPlayer? _song;
+  static Voice? _song;
   static Timer? _songTimer;
 
   /// Plays a piece of music, replacing any piece already playing. The wind
@@ -103,20 +115,15 @@ class Sound with WidgetsBindingObserver {
       return;
     }
     stopMusic();
-    final p = _song = _player();
+    final p = _song = _start(name, (gain * _master).clamp(0.0, 1.0));
+    if (p == null) return;
     _duck = 0.2;
     _unduck?.cancel();
     _loop?.setVolume(_loopVolume);
-    p.onPlayerComplete.first.then((_) {
-      if (_song == p) {
-        _song = null;
-        _undip();
-      }
-      p.dispose();
-    }, onError: (Object _) {}); // disposed before it finished
-    p.play(AssetSource('sounds/$name.wav'), volume: (gain * _master).clamp(0.0, 1.0)).catchError((Object e) {
-      if (_song == p) _song = null;
-      p.dispose();
+    p.done.then((_) {
+      if (_song != p) return;
+      _song = null;
+      _undip();
     });
   }
 
@@ -125,7 +132,7 @@ class Sound with WidgetsBindingObserver {
     final p = _song;
     _song = null;
     if (p != null) {
-      p.stop().then((_) => p.dispose());
+      p.stop();
       _undip();
     }
   }
@@ -199,21 +206,16 @@ class Sound with WidgetsBindingObserver {
       pool.start(volume: v);
       return;
     }
-    if (_playing.length >= 4) {
-      final oldest = _playing.removeAt(0);
-      oldest.stop().then((_) => oldest.dispose());
+    if (kIsWeb && _instant.containsKey(name)) {
+      PageSound.play(name, v); // short, and cheap in Web Audio: no limit
+      return;
     }
+    if (_playing.length >= 4) _playing.removeAt(0).stop();
     if (duck) _dip();
-    final p = _player();
+    final p = _start(name, v);
+    if (p == null) return;
     _playing.add(p);
-    p.onPlayerComplete.first.then((_) {
-      _playing.remove(p);
-      p.dispose();
-    });
-    p.play(AssetSource('sounds/$name.wav'), volume: v).catchError((Object e) {
-      _playing.remove(p);
-      p.dispose();
-    });
+    p.done.then((_) => _playing.remove(p));
   }
 
   /// Lowers the wind and sea for a big moment, then brings them back slowly.
@@ -242,22 +244,19 @@ class Sound with WidgetsBindingObserver {
     final on = _loopWanted && ambience && level != SoundLevel.off && _foreground;
     if (on) {
       if (_loop == null) {
-        final p = _loop = _player();
-        await p.setReleaseMode(ReleaseMode.loop);
-        await p.play(AssetSource('sounds/ambience.wav'), volume: 0);
+        final p = _loop = _start('ambience', 0, loop: true);
         // Fade in over two seconds rather than starting at full.
-        for (var i = 1; i <= 10 && _loop == p; i++) {
+        for (var i = 1; i <= 10 && p != null && _loop == p; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 200));
-          await p.setVolume(_loopVolume * i / 10);
+          p.setVolume(_loopVolume * i / 10);
         }
       } else {
-        await _loop!.setVolume(_loopVolume);
+        _loop!.setVolume(_loopVolume);
       }
     } else if (_loop != null) {
       final p = _loop!;
       _loop = null;
-      await p.stop();
-      await p.dispose();
+      p.stop();
     }
   }
 
@@ -267,4 +266,39 @@ class Sound with WidgetsBindingObserver {
     if (!_foreground) stopMusic();
     _syncLoop();
   }
+}
+
+/// A sound through audioplayers, with a player that doesn't ask for its
+/// position every frame: by default each playing sound does, through
+/// Android's main thread, which made a busy TV stutter.
+class _PlayerVoice implements Voice {
+  final _p = AudioPlayer()..positionUpdater = null;
+  final _done = Completer<void>();
+
+  _PlayerVoice(String name, double volume, bool loop) {
+    _p.onPlayerComplete.first.then((_) => _end(), onError: (Object _) {});
+    () async {
+      if (loop) await _p.setReleaseMode(ReleaseMode.loop);
+      await _p.play(AssetSource('sounds/$name.wav'), volume: volume);
+    }().catchError((Object _) => _end());
+  }
+
+  void _end() {
+    if (_done.isCompleted) return;
+    _done.complete();
+    _p.dispose();
+  }
+
+  @override
+  void setVolume(double v) => _p.setVolume(v);
+
+  @override
+  void stop() {
+    if (_done.isCompleted) return;
+    _done.complete();
+    _p.stop().then((_) => _p.dispose());
+  }
+
+  @override
+  Future<void> get done => _done.future;
 }

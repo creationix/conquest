@@ -7,12 +7,15 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math' show Random;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../engine/names.dart';
 import '../engine/rng.dart';
 import '../engine/rules.dart';
 import '../engine/types.dart';
+import '../net/room.dart';
 
 class Lobby {
   Settings settings;
@@ -168,12 +171,26 @@ class Store {
 
   static String get deviceName =>
       _prefs?.getString('deviceName') ??
-      (Platform.isIOS
+      (kIsWeb
+          ? 'Browser'
+          : Platform.isIOS
           ? 'iPad'
           : Platform.isMacOS
           ? 'Mac'
           : 'TV');
   static set deviceName(String v) => _prefs?.setString('deviceName', v);
+
+  /// The online game this device is in, or was last in.
+  static OnlineGame? get onlineGame {
+    try {
+      final raw = _prefs?.getString('onlineGame');
+      return raw == null ? null : OnlineGame.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static set onlineGame(OnlineGame? g) => g == null ? _prefs?.remove('onlineGame') : _prefs?.setString('onlineGame', jsonEncode(g.toJson()));
 
   /// The last game code typed in, to offer again.
   static String get lastCode => _prefs?.getString('lastCode') ?? '';
@@ -252,4 +269,26 @@ String autoName(GameState s, Set<String> taken) {
     name = '$base ${const ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'].elementAtOrNull(n - 2) ?? n}';
   }
   return name;
+}
+
+/// An online game as this device last saw it.
+class OnlineGame {
+  final Room room;
+
+  /// The saved game it is, on the device that put it online.
+  final String? savedId;
+
+  /// When it last changed, in ms.
+  final int at;
+
+  /// This device left it (its code is kept, to host it under again).
+  final bool left;
+  OnlineGame(this.room, this.savedId, this.at, {this.left = false});
+
+  /// Still to go back into: not left, not over.
+  bool get live => !left && room.game?.phase != 'over';
+
+  Map<String, Object?> toJson() => {'room': room.toJson(), 'savedId': savedId, 'at': at, 'left': left};
+  factory OnlineGame.fromJson(Map<String, dynamic> j) =>
+      OnlineGame(Room.fromJson(j['room'] as Map<String, dynamic>), j['savedId'] as String?, j['at'] as int, left: j['left'] == true);
 }

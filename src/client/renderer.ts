@@ -12,13 +12,33 @@ import { landPath, territoryShape, type Shape } from './geometry.ts';
 import { GOOD_COLORS, iconPath, type IconName } from './icons.ts';
 
 export interface Highlight {
-  /** Territories that can be tapped right now; everything else is dimmed. */
+  /** Lands that can be chosen right now: lit a little and outlined. */
   selectable?: Set<number> | null;
   selected?: number[];
+  /** The outline color of `selected` lands: gold for your own choice, a lord's color for theirs. */
+  tint?: string;
   target?: number;
   arrows?: { from: number; to: number; color: string }[];
   /** Faded boats showing where a new boat could go; tapping one picks it. */
   ghosts?: { cell: number; fill: string; dark: string; selected: boolean }[];
+  /** Lands a previewed action involves (where a force starts, a stop on its way): a steady gold outline. */
+  marked?: number[];
+  /** A short label on a land: odds when attacking, defense when hiding a stockpile. */
+  labels?: Map<number, string>;
+  /** Lands that changed hands since your last turn, outlined in the new owner's color. */
+  changed?: { id: number; color: string }[];
+}
+
+/** Where an attack's arrow starts: its force's land, else a land of the attacker's next to the target. */
+export function attackSource(s: GameState, info: MapInfo, attacker: number, target: number, force: { from: number } | null): number {
+  if (force) return force.from;
+  return info.territories[target].neighbors.find((n) => s.territories[n].owner === attacker) ?? -1;
+}
+
+/** "#rrggbb" with an alpha. */
+function alpha(hex: string, a: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
 export interface Insets {
@@ -246,8 +266,8 @@ export class MapRenderer {
     return this.toScreen(cx + 0.5, cy + 0.5);
   }
 
-  /** Turn new log entries into animations. */
-  animateEvents(events: LoggedEvent[]) {
+  /** Turn new log entries into animations; the harvest too, unless the game screen shows it land by land. */
+  animateEvents(events: LoggedEvent[], harvest = true) {
     if (!this.state || !this.info || reducedMotion()) return;
     let delay = 0;
     for (const { event } of events) {
@@ -260,11 +280,13 @@ export class MapRenderer {
           this.ripple(event.territory, '#fff4c8', delay);
           break;
         case 'produce': {
+          if (!harvest) break;
           this.floatLabel(event.territory, `+${event.amount}`, GOOD_COLORS[event.good], event.good, delay);
           delay += 90;
           break;
         }
         case 'horse':
+          if (!harvest) break;
           this.floatLabel(event.territory, '+1', GOOD_COLORS.horses, 'horse', delay);
           delay += 90;
           break;
@@ -510,7 +532,8 @@ export class MapRenderer {
     }
     this.anims = this.anims.filter((a) => active.includes(a));
 
-    const pulsing = !!(this.highlight.selected?.length || this.highlight.target !== undefined || this.highlight.arrows?.length || this.highlight.ghosts?.length);
+    const h = this.highlight;
+    const pulsing = !!(h.selected?.length || h.target !== undefined || h.arrows?.length || h.ghosts?.length || h.changed?.length);
     if (this.anims.length || pulsing || sweeping) this.requestDraw();
   }
 
@@ -518,23 +541,41 @@ export class MapRenderer {
     const h = this.highlight;
     const lw = 1 / this.cam.scale;
     if (h.selectable) {
-      ctx.fillStyle = 'rgba(4, 16, 24, 0.42)';
-      this.shapes.forEach((shape, id) => {
-        if (!h.selectable!.has(id)) ctx.fill(shape.path);
-      });
+      // The lands you can choose are lit a little; the rest keep their colors.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.lineWidth = lw * 1.5;
-      ctx.setLineDash([lw * 5, lw * 4]);
-      for (const id of h.selectable) ctx.stroke(this.shapes[id].path);
-      ctx.setLineDash([]);
+      for (const id of h.selectable) {
+        if (!this.shapes[id]) continue;
+        ctx.fill(this.shapes[id].path);
+        ctx.stroke(this.shapes[id].path);
+      }
+    }
+    for (const { id, color } of h.changed ?? []) {
+      const shape = this.shapes[id];
+      if (!shape) continue;
+      ctx.fillStyle = alpha(color, 0.18 + 0.14 * pulse);
+      ctx.fill(shape.path);
+      ctx.strokeStyle = shade(color, 0.35).replace('rgb', 'rgba').replace(')', `, ${0.7 + 0.3 * pulse})`);
+      ctx.lineWidth = lw * 3;
+      ctx.stroke(shape.path);
+    }
+    for (const id of h.marked ?? []) {
+      const shape = this.shapes[id];
+      if (!shape) continue;
+      ctx.fillStyle = 'rgba(255, 240, 200, 0.14)';
+      ctx.fill(shape.path);
+      ctx.strokeStyle = 'rgba(255, 231, 168, 0.85)';
+      ctx.lineWidth = lw * 3;
+      ctx.stroke(shape.path);
     }
     for (const id of h.selected ?? []) {
       const shape = this.shapes[id];
       if (!shape) continue;
-      ctx.strokeStyle = `rgba(255, 231, 168, ${0.55 + 0.45 * pulse})`;
+      ctx.strokeStyle = alpha(h.tint ?? '#ffe7a8', 0.55 + 0.45 * pulse);
       ctx.lineWidth = lw * (3 + pulse * 2);
       ctx.stroke(shape.path);
-      ctx.fillStyle = `rgba(255, 240, 200, ${0.12 + 0.1 * pulse})`;
+      ctx.fillStyle = alpha(h.tint ?? '#fff0c8', 0.12 + 0.1 * pulse);
       ctx.fill(shape.path);
     }
     if (h.target !== undefined && this.shapes[h.target]) {
@@ -547,7 +588,27 @@ export class MapRenderer {
     }
     for (const a of h.arrows ?? []) this.drawArrow(ctx, a.from, a.to, a.color, 1, pulse);
     for (const g of h.ghosts ?? []) this.drawGhostBoat(ctx, g, pulse);
-
+    // Labels last, on top of everything, never smaller than 10px.
+    for (const [id, text] of h.labels ?? []) {
+      if (!this.shapes[id]) continue;
+      const c = this.center(id);
+      const size = Math.max(0.62, 10 / this.cam.scale);
+      ctx.save();
+      this.upright(ctx, c.x, c.y - 1.05);
+      ctx.font = `800 ${size}px system-ui, -apple-system, sans-serif`;
+      const w = ctx.measureText(text).width + size * 0.8;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      roundRect(ctx, -w / 2, -size * 0.62 + size * 0.08, w, size * 1.24, size * 0.5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 243, 214, 0.95)';
+      roundRect(ctx, -w / 2, -size * 0.62, w, size * 1.24, size * 0.5);
+      ctx.fill();
+      ctx.fillStyle = '#10202a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, size * 0.04);
+      ctx.restore();
+    }
   }
 
   private drawGhostBoat(ctx: CanvasRenderingContext2D, g: NonNullable<Highlight['ghosts']>[number], pulse: number) {
@@ -706,7 +767,7 @@ export class MapRenderer {
     );
   }
 
-  private floatLabel(t: number, text: string, color: string, icon: IconName, delay: number) {
+  floatLabel(t: number, text: string, color: string, icon: IconName, delay = 0) {
     const c = this.center(t);
     this.addAnim(
       1300,

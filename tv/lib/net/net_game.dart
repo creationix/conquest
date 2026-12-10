@@ -74,12 +74,27 @@ class NetGame extends ChangeNotifier {
   final _autopilot = <int>{};
   Timer? _autoTimer;
 
-  NetGame._(this.relay, this.me, this.name, this.code, this.times, int Function()? now) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
+  /// Whether this device shows the game nearby while it hosts.
+  final bool nearby;
+
+  /// The connection the game was last announced on.
+  RelayRoom? _announcedOn;
+
+  NetGame._(this.relay, this.me, this.name, this.code, this.times, int Function()? now, this.nearby)
+    : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   /// Host a new game.
-  static Future<NetGame> host(Relay relay, String me, String name, Setup setup, {NetTimes times = const NetTimes(), int Function()? now}) async {
+  static Future<NetGame> host(
+    Relay relay,
+    String me,
+    String name,
+    Setup setup, {
+    NetTimes times = const NetTimes(),
+    int Function()? now,
+    bool nearby = true,
+  }) async {
     final conn = await relay.create();
-    final g = NetGame._(relay, me, name, conn.code, times, now);
+    final g = NetGame._(relay, me, name, conn.code, times, now, nearby);
     g._attach(conn);
     g._commit(createRoom(conn.code, Device(me, name, true), setup));
     return g;
@@ -88,9 +103,26 @@ class NetGame extends ChangeNotifier {
   /// Host a game already under way (one saved on this device): the lords
   /// people play here stay here, the computer keeps its own, and others can
   /// join and take any lord that isn't played on another online device.
-  static Future<NetGame> hostGame(Relay relay, String me, String name, GameState game, {NetTimes times = const NetTimes(), int Function()? now}) async {
-    final conn = await relay.create();
-    final g = NetGame._(relay, me, name, conn.code, times, now);
+  /// Under [code], if it is free: the one the game had before, so devices
+  /// that played it find it again.
+  static Future<NetGame> hostGame(
+    Relay relay,
+    String me,
+    String name,
+    GameState game, {
+    String? code,
+    NetTimes times = const NetTimes(),
+    int Function()? now,
+    bool nearby = true,
+  }) async {
+    RelayRoom conn;
+    try {
+      conn = await relay.create(code: code);
+    } on RelayError catch (e) {
+      if (code == null || e.reason != 'taken') rethrow;
+      conn = await relay.create();
+    }
+    final g = NetGame._(relay, me, name, conn.code, times, now, nearby);
     g._attach(conn);
     final setup = Setup(game.settings.copy(), [for (final p in game.players) PlayerSetup(p.name, p.color, p.ai)]);
     g._commit(
@@ -102,9 +134,17 @@ class NetGame extends ChangeNotifier {
   }
 
   /// Join someone's game by its code. Throws [RelayError] when there is none.
-  static Future<NetGame> join(Relay relay, String me, String name, String code, {NetTimes times = const NetTimes(), int Function()? now}) async {
+  static Future<NetGame> join(
+    Relay relay,
+    String me,
+    String name,
+    String code, {
+    NetTimes times = const NetTimes(),
+    int Function()? now,
+    bool nearby = true,
+  }) async {
     final conn = await relay.join(code);
-    final g = NetGame._(relay, me, name, code, times, now);
+    final g = NetGame._(relay, me, name, code, times, now, nearby);
     g._attach(conn);
     g._hello();
     return g;
@@ -112,19 +152,93 @@ class NetGame extends ChangeNotifier {
 
   /// Bring back a saved game: rejoin it if anyone has it open, or reopen it
   /// under its code and host it.
-  static Future<NetGame> resume(Relay relay, String me, String name, Room saved, {NetTimes times = const NetTimes(), int Function()? now}) async {
+  static Future<NetGame> resume(
+    Relay relay,
+    String me,
+    String name,
+    Room saved, {
+    NetTimes times = const NetTimes(),
+    int Function()? now,
+    bool nearby = true,
+  }) async {
     try {
-      final g = await join(relay, me, name, saved.code, times: times, now: now);
+      final g = await join(relay, me, name, saved.code, times: times, now: now, nearby: nearby);
       g.room = saved;
       g.status = NetStatus.reconnecting;
       return g;
     } on RelayError {
       final conn = await relay.create(code: saved.code);
-      final g = NetGame._(relay, me, name, saved.code, times, now);
+      final g = NetGame._(relay, me, name, saved.code, times, now, nearby);
       g._attach(conn);
       g._commit(takeOver(saved, me));
       return g;
     }
+  }
+
+  /// Back into a game this device was in when the app closed: join it if
+  /// it is still open. A device that was hosting opens it again under its
+  /// code; any other waits for the host (throws `no-room` until then).
+  static Future<NetGame> rejoin(
+    Relay relay,
+    String me,
+    String name,
+    Room saved, {
+    NetTimes times = const NetTimes(),
+    int Function()? now,
+    bool nearby = true,
+  }) async {
+    try {
+      final g = await join(relay, me, name, saved.code, times: times, now: now, nearby: nearby);
+      g.room = saved;
+      g.status = NetStatus.reconnecting;
+      return g;
+    } on RelayError catch (e) {
+      if (e.reason != 'no-room' || saved.host != me) rethrow;
+      final RelayRoom conn;
+      try {
+        conn = await relay.create(code: saved.code);
+      } on RelayError catch (e) {
+        // Opened by someone else meanwhile: join that.
+        if (e.reason == 'taken') return rejoin(relay, me, name, saved, times: times, now: now, nearby: nearby);
+        rethrow;
+      }
+      final g = NetGame._(relay, me, name, saved.code, times, now, nearby);
+      g._attach(conn);
+      // The others are away until they come back and say hello.
+      var r = presence(saved, me, name, true);
+      for (final d in saved.devices) {
+        if (d.id != me) r = presence(r, d.id, null, false);
+      }
+      g._commit(takeOver(r, me), force: true);
+      return g;
+    }
+  }
+
+  /// The name others see for this device.
+  void rename(String next) {
+    if (next.isEmpty || next == name) return;
+    name = next;
+    if (_ended) return;
+    if (isHost) {
+      _commit(presence(room!, me, next, true));
+      _announcedOn = null;
+      _announce();
+    } else {
+      _hello();
+    }
+  }
+
+  /// What the nearby list says about a game this device hosts.
+  void _announce() {
+    final conn = _conn, game = room?.game;
+    if (!nearby || conn == null || game == null || !isHost || identical(_announcedOn, conn)) return;
+    _announcedOn = conn;
+    conn.announce({
+      'app': 'conquest',
+      'host': name,
+      'lords': [for (final p in game.players) p.name],
+      'colors': [for (final p in game.players) p.color],
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -420,6 +534,7 @@ class NetGame extends ChangeNotifier {
     room = next;
     if (changed || force) _send({'t': 'room', 'room': next.toJson()}, to: changed ? null : to);
     onSave?.call(next);
+    _announce();
     _setStatus(NetStatus.online);
     notifyListeners();
     _scheduleAutomatic();

@@ -1,12 +1,14 @@
 import type { Lobby, RoomView } from '../engine/protocol.ts';
 import { actors, createGame, info } from '../engine/rules.ts';
 import { chooseAction } from '../engine/ai.ts';
-import { setMood, setupAudio } from './audio.ts';
+import { setupAudio } from './audio.ts';
 import { setupInstall } from './pwa.ts';
 import { setBusy, updateWhenIdle } from './update.ts';
 import { GameScreen } from './game-ui.ts';
 import { showRules } from './rules-ui.ts';
-import { loadSave, LocalSession, NetSession, clearSave, clientId, deviceName, setDeviceName } from './session.ts';
+import { LocalSession, NetSession, clientId, deviceName, setDeviceName } from './session.ts';
+import { deleteGame, games, loadGame, newGame, unsaved, type SavedGame } from './saves.ts';
+import { showSavedGames, showSavePrompt } from './saves-ui.ts';
 import { hostBanner, loadLobby, renderJoin, renderSetup, saveLobby, showConnecting, showHome } from './setup-ui.ts';
 import { loadNet, NetGame, normalizeCode } from '../net/net.ts';
 import type { Room } from '../net/room.ts';
@@ -25,17 +27,38 @@ function swap(next: () => (() => void) | void, home = false) {
 
 function home() {
   closeNet();
-  setMood('peace');
   swap(() => {
-    const save = loadSave();
+    const all = games();
     const net = loadNet();
     return showHome(root, {
-      resume: save ? () => playLocal(save) : null,
+      latest: all[0] ?? null,
+      saved: all.length,
+      open: openSaved,
+      savedGames: () => swap(() => showSavedGames(root, { onOpen: openSaved, onBack: home })),
       resumeHosted: net ? resumeNet : null,
-      newGame: setupLocal,
+      newGame: () => {
+        // A new game first asks about the game that isn't saved, if there is one.
+        const g = unsaved();
+        if (!g) return setupLocal();
+        swap(() =>
+          showSavePrompt(root, {
+            game: g,
+            title: 'Save the game in progress first?',
+            otherLabel: 'Discard it',
+            confirmOther: 'Discard this game? It cannot be brought back.',
+            onOther: () => {
+              deleteGame(g.id);
+              setupLocal();
+            },
+            backLabel: 'Back',
+            onBack: home,
+            onSaved: setupLocal,
+          }),
+        );
+      },
       host: hostGame,
       join: () => joinGame(),
-      rules: showRules,
+      rules: () => showRules(),
     });
   }, true);
   updateWhenIdle();
@@ -55,8 +78,8 @@ function setupLocal() {
       },
       onStart: () => {
         saveLobby(lobby);
-        clearSave();
-        playLocal(createGame(lobby.settings, lobby.players));
+        const state = createGame(lobby.settings, lobby.players);
+        playLocal(state, newGame(state));
       },
       onBack: home,
     });
@@ -64,17 +87,42 @@ function setupLocal() {
   });
 }
 
-function playLocal(state: ReturnType<typeof createGame>) {
+function openSaved(g: SavedGame) {
+  const state = loadGame(g.id);
+  if (!state) {
+    deleteGame(g.id);
+    return home();
+  }
+  playLocal(state, g.id);
+}
+
+function playLocal(state: ReturnType<typeof createGame>, id: string) {
   swap(() => {
-    const session = new LocalSession(state);
+    const session = new LocalSession(state, id);
     // Play again: same lords and rules, fresh map.
     const rematch = () => {
       const settings = { ...state.settings, seed: Math.random().toString(36).slice(2, 8).toUpperCase() };
       const players = state.players.map((p) => ({ name: p.name, color: p.color, ai: p.ai }));
-      clearSave();
-      playLocal(createGame(settings, players));
+      const next = createGame(settings, players);
+      playLocal(next, newGame(next));
     };
-    const screen = new GameScreen(root, session, home, rematch);
+    // Leaving a game that isn't saved asks whether to save it.
+    const leave = () => {
+      const g = games().find((x) => x.id === id);
+      if (!g || g.named) return home();
+      swap(() =>
+        showSavePrompt(root, {
+          game: g,
+          title: 'Save this game?',
+          otherLabel: 'Leave without saving',
+          onOther: home,
+          backLabel: 'Keep playing',
+          onBack: () => openSaved(g),
+          onSaved: home,
+        }),
+      );
+    };
+    const screen = new GameScreen(root, session, leave, rematch);
     // Hook for automated browser tests.
     (window as unknown as { __conquest: unknown }).__conquest = { session, screen, chooseAction, actors, info };
     return () => {

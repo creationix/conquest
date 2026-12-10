@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- The TV app's Flutter code, built for the web by tv/tool/web.sh into /app/. -->
+  <base href="/app/">
+  <meta charset="UTF-8">
+  <meta name="app-update" content="manual">
+  <meta name="theme-color" content="#0b2029">
+  <meta name="description" content="Claim land, grow rich, build cities. A family strategy game of land, wealth and war.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Conquest">
+  <title>Conquest</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <style>html, body { margin: 0; height: 100%; background: #091d27; }</style>
+  <script>
+    // Offline through revision's service worker, for this directory alone:
+    // the TypeScript game at / leaves app/ out of its own.
+    navigator.serviceWorker && navigator.serviceWorker.register("/_revision/sw.js", { scope: "./" }).catch(function () {});
+    // A new version reloads only while the game says it's idle (its title screen).
+    var conquestIdleNow = false;
+    window.conquestIdle = function (idle) {
+      conquestIdleNow = idle;
+      if (idle && window.appUpdate && window.appUpdate.waiting) window.appUpdate.reload();
+    };
+    if (window.appUpdate) window.appUpdate.addEventListener("updatefound", function () {
+      if (conquestIdleNow) window.appUpdate.reload();
+    });
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

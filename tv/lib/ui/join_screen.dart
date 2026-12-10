@@ -1,5 +1,8 @@
-// Joining a game another device hosts: type its code (a keypad of buttons,
-// for a remote or a finger), then choose the lords to play on this device.
+// Joining a game another device hosts: choose it from the games nearby, or
+// type its code (a keypad of buttons, for a remote or a finger); then choose
+// the lords to play on this device.
+
+import 'dart:async';
 
 import 'package:flutter/widgets.dart' hide Intent;
 
@@ -8,13 +11,17 @@ import '../net/relay.dart';
 import '../net/room.dart';
 import '../net/ws_relay.dart';
 import 'net_session.dart';
+import 'saves_screen.dart' show NameField;
 import 'store.dart';
 import 'widgets.dart';
 
 class JoinScreen extends StatefulWidget {
   final void Function(NetGame net) onPlay;
   final VoidCallback onBack;
-  const JoinScreen({super.key, required this.onPlay, required this.onBack});
+
+  /// Where games are: revision's rooms, or one in memory for tests.
+  final Relay? relay;
+  const JoinScreen({super.key, required this.onPlay, required this.onBack, this.relay});
   @override
   State<JoinScreen> createState() => JoinScreenState();
 }
@@ -24,11 +31,44 @@ class JoinScreenState extends State<JoinScreen> {
   NetGame? _net;
   bool _joining = false;
   String? _error;
+  late final Relay _relay = widget.relay ?? WsRelay.conquest;
+
+  /// Conquest games announced on this network.
+  var _nearby = <NearbyRoom>[];
+  StreamSubscription<List<NearbyRoom>>? _look;
+  final _name = TextEditingController(text: Store.deviceName);
+  final _firstNearby = FocusNode(debugLabel: 'first game nearby');
+
+  @override
+  void initState() {
+    super.initState();
+    _look = _relay.nearby().listen((rooms) {
+      if (!mounted) return;
+      final appeared = _nearby.isEmpty;
+      final games = [
+        for (final r in rooms)
+          if (r.info['app'] == 'conquest') r,
+      ];
+      setState(() => _nearby = games);
+      // The first game found takes the remote's focus, unless a code is being typed.
+      if (appeared && games.isNotEmpty && _code.isEmpty && _net == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _firstNearby.requestFocus());
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _look?.cancel();
+    _name.dispose();
+    _firstNearby.dispose();
     _net?.removeListener(_changed);
     super.dispose();
+  }
+
+  void _saveName() {
+    final n = _name.text.trim();
+    if (n.isNotEmpty) Store.deviceName = n.length > 32 ? n.substring(0, 32) : n;
   }
 
   void _changed() => setState(() {});
@@ -42,15 +82,17 @@ class JoinScreenState extends State<JoinScreen> {
     setState(() => _net = null);
   }
 
-  Future<void> _join() async {
+  Future<void> _join([String? code]) async {
+    code ??= _code;
+    _saveName();
     setState(() {
       _joining = true;
       _error = null;
     });
     try {
-      final net = await NetGame.join(WsRelay.conquest, Store.deviceId, Store.deviceName, _code);
+      final net = await NetGame.join(_relay, Store.deviceId, Store.deviceName, code);
       if (!mounted) return net.end();
-      Store.lastCode = _code;
+      Store.lastCode = code;
       net.onError = (m) {
         if (mounted) setState(() => _error = m);
       };
@@ -87,9 +129,32 @@ class JoinScreenState extends State<JoinScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text('Join a game', style: tTitle),
-        const SizedBox(height: 4),
-        const Text('Type the code shown in the menu of the device hosting the game.', style: tMuted),
+        const SizedBox(height: 12),
+        Text('GAMES NEARBY', style: tSmall.copyWith(letterSpacing: 1)),
+        const SizedBox(height: 6),
+        if (_nearby.isEmpty)
+          const Text('None yet. A game shows up here once its host chooses Play online in the menu.', style: tMuted)
+        else
+          for (final (i, r) in _nearby.indexed) ...[
+            TvButton(
+              'Game ${r.code}',
+              sub: _describe(r.info),
+              dots: [
+                for (final c in r.info['colors'] as List<dynamic>? ?? const [])
+                  if (c is int) lordFill(c),
+              ],
+              primary: i == 0,
+              autofocus: i == 0,
+              focusNode: i == 0 ? _firstNearby : null,
+              onPressed: _joining ? null : () => _join(r.code),
+            ),
+            const SizedBox(height: 6),
+          ],
         const SizedBox(height: 14),
+        Text('OR TYPE ITS CODE', style: tSmall.copyWith(letterSpacing: 1)),
+        const SizedBox(height: 2),
+        const Text('It’s in the menu of the device hosting the game.', style: tMuted),
+        const SizedBox(height: 8),
         Center(
           child: Text(
             _code.isEmpty ? '····' : _code,
@@ -106,7 +171,7 @@ class JoinScreenState extends State<JoinScreen> {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: TvButton(k, autofocus: r == 0 && k == keys.first && _code.isEmpty, onPressed: () => _type(k)),
+                      child: TvButton(k, autofocus: _nearby.isEmpty && r == 0 && k == keys.first && _code.isEmpty, onPressed: () => _type(k)),
                     ),
                   ),
               ],
@@ -121,17 +186,28 @@ class JoinScreenState extends State<JoinScreen> {
               child: TvButton(
                 _joining ? 'Joining…' : 'Join',
                 primary: true,
-                autofocus: _code.length >= 4,
+                autofocus: _nearby.isEmpty && _code.length >= 4,
                 onPressed: _code.length >= 4 && !_joining ? _join : null,
               ),
             ),
           ],
         ),
         if (_error case final e?) ...[const SizedBox(height: 10), Text(e, style: tBody.copyWith(color: danger))],
+        const SizedBox(height: 14),
+        Text('THIS DEVICE’S NAME', style: tSmall.copyWith(letterSpacing: 1)),
+        const SizedBox(height: 6),
+        NameField(controller: _name, autofocus: false, onSubmitted: (_) => _saveName()),
+        const SizedBox(height: 4),
+        const Text('The other players see it next to the lords you play.', style: tSmall),
         const SizedBox(height: 10),
         TvButton('Back', onPressed: widget.onBack),
       ],
     );
+  }
+
+  static String _describe(Map<String, dynamic> info) {
+    final lords = [for (final l in info['lords'] as List<dynamic>? ?? const []) '$l'];
+    return [if (info['host'] case final String host) 'On $host', if (lords.isNotEmpty) lords.join(', ')].join(' · ');
   }
 
   Widget _lords(NetGame net) {
@@ -147,7 +223,7 @@ class JoinScreenState extends State<JoinScreen> {
         Text(
           room == null
               ? 'Connecting…'
-              : 'Choose the lords you play on this ${Store.deviceName}. A lord the computer plays becomes yours; '
+              : 'Choose the lords you play on ${Store.deviceName}. A lord the computer plays becomes yours; '
                     'choose yours again to give it back to the computer.',
           style: tMuted,
         ),

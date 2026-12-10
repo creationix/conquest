@@ -5,10 +5,10 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../platform/platform.dart';
 import 'relay.dart';
 
 class WsRelay implements Relay {
@@ -16,13 +16,76 @@ class WsRelay implements Relay {
   WsRelay(this.url);
 
   /// Conquest's own rooms, shared by every address of the project.
-  static final conquest = WsRelay(Uri.parse('wss://conquest.creationix.com/_revision/room'));
+  static final conquest = WsRelay(roomUrl);
 
   @override
   Future<RelayRoom> create({String? code}) => _WsRoom.open(url, {'t': 'create', 'code': ?code});
 
   @override
   Future<RelayRoom> join(String code) => _WsRoom.open(url, {'t': 'join', 'code': code});
+
+  /// Its own connection, which asks once and is told of every change; it
+  /// asks again after a drop (a release of revision closes it).
+  @override
+  Stream<List<NearbyRoom>> nearby() {
+    Socket? ws;
+    var on = true;
+    late final StreamController<List<NearbyRoom>> out;
+    Future<void> look() async {
+      var wait = const Duration(seconds: 1);
+      while (on) {
+        try {
+          final near = await nearTokens();
+          final next = await Socket.connect(url);
+          if (!on) return await next.close();
+          ws = next;
+          next.send(jsonEncode({'t': 'nearby', 'near': near}));
+          await for (final raw in next.messages) {
+            final msg = _decode(raw);
+            if (msg?['t'] != 'nearby' || !on) continue;
+            wait = const Duration(seconds: 1);
+            out.add([
+              for (final r in msg!['rooms'] as List<dynamic>? ?? const [])
+                if (r case {'code': final String code}) NearbyRoom(code, (r['info'] as Map<String, dynamic>?) ?? const {}),
+            ]);
+          }
+        } on Object {
+          // Not reachable now: try again.
+        }
+        ws = null;
+        if (!on) return;
+        await Future<void>.delayed(wait);
+        if (wait < const Duration(seconds: 16)) wait *= 2;
+      }
+    }
+
+    out = StreamController(
+      onListen: look,
+      onCancel: () {
+        on = false;
+        ws?.close();
+      },
+    );
+    return out.stream;
+  }
+}
+
+/// Tokens for the networks this device is on, IPv4 and IPv6, which can differ
+/// between the devices of one home: a host announces on them and a phone looks
+/// on them. One that doesn't answer (no IPv6 here) is left out.
+Future<List<String>> nearTokens() async {
+  Future<String?> one(String host) async {
+    final body = await fetchText(Uri.parse('https://$host/_revision/address'));
+    try {
+      final v = body == null ? null : jsonDecode(body);
+      return v is Map<String, dynamic> ? v['token'] as String? : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  final got = await Future.wait([one('v4.revision.studio'), one('v6.revision.studio')]);
+  return [for (final t in got) ?t];
 }
 
 /// How long a resume may take in all: the server keeps a member for 60 s.
@@ -43,8 +106,8 @@ class _WsRoom implements RelayRoom {
   /// Every member but this one, and whether it is away.
   final _others = <String, bool>{};
   final _out = StreamController<RelayEvent>.broadcast();
-  WebSocket? _ws;
-  StreamSubscription<dynamic>? _sub;
+  Socket? _ws;
+  StreamSubscription<String>? _sub;
   var _closed = false;
 
   /// What was sent while the connection was down, sent once it is back.
@@ -65,17 +128,15 @@ class _WsRoom implements RelayRoom {
   }
 
   /// Connects, sends [first], and waits for "joined" (or an error).
-  static Future<(WebSocket, Map<String, dynamic>, StreamSubscription<dynamic>)> _handshake(Uri url, Map<String, dynamic> first) async {
-    final WebSocket ws;
+  static Future<(Socket, Map<String, dynamic>, StreamSubscription<String>)> _handshake(Uri url, Map<String, dynamic> first) async {
+    final Socket ws;
     try {
-      ws = await WebSocket.connect(url.toString()).timeout(const Duration(seconds: 10));
+      ws = await Socket.connect(url);
     } on Object {
       throw RelayError('Can’t reach the game server', 'network');
     }
-    // Pings find a connection that died quietly (a TV's Wi-Fi), and keep it open.
-    ws.pingInterval = const Duration(seconds: 15);
     final reply = Completer<Map<String, dynamic>>();
-    final sub = ws.listen(
+    final sub = ws.messages.listen(
       (raw) {
         if (reply.isCompleted) return;
         final msg = _decode(raw);
@@ -90,7 +151,7 @@ class _WsRoom implements RelayRoom {
       },
       onError: (Object _) {},
     );
-    ws.add(jsonEncode(first));
+    ws.send(jsonEncode(first));
     try {
       final joined = await reply.future.timeout(const Duration(seconds: 10));
       sub.pause();
@@ -102,7 +163,7 @@ class _WsRoom implements RelayRoom {
     }
   }
 
-  void _listen(WebSocket ws, StreamSubscription<dynamic> sub) {
+  void _listen(Socket ws, StreamSubscription<String> sub) {
     _ws = ws;
     _sub = sub;
     sub
@@ -113,7 +174,7 @@ class _WsRoom implements RelayRoom {
       ..onDone(() => _dropped(ws))
       ..resume();
     for (final m in _pending) {
-      ws.add(m);
+      ws.send(m);
     }
     _pending.clear();
   }
@@ -135,6 +196,8 @@ class _WsRoom implements RelayRoom {
       case 'leave' when who != null:
         _others.remove(who);
         _emit(RelayLeave(who));
+      case 'info' || 'announced':
+        break;
       case 'error':
         // A message to a member that is away or gone: the game finds out from "away" and "leave".
         break;
@@ -166,7 +229,7 @@ class _WsRoom implements RelayRoom {
       ..addAll(now);
   }
 
-  Future<void> _dropped(WebSocket ws) async {
+  Future<void> _dropped(Socket ws) async {
     if (_closed || !identical(ws, _ws)) return;
     _ws = null;
     _sub = null;
@@ -213,14 +276,23 @@ class _WsRoom implements RelayRoom {
   Stream<RelayEvent> get events => _out.stream;
 
   @override
-  void send(Object? data, {String? to}) {
+  void send(Object? data, {String? to}) => _raw(jsonEncode({'t': 'send', 'to': ?to, 'data': data}));
+
+  /// The room's info, then the announcement on this device's networks
+  /// (a resume keeps both; a room made again is announced again).
+  @override
+  void announce(Map<String, Object?> info) {
+    _raw(jsonEncode({'t': 'info', 'info': info}));
+    nearTokens().then((near) => _raw(jsonEncode({'t': 'announce', 'near': near})));
+  }
+
+  void _raw(String wire) {
     if (_closed) return;
-    final wire = jsonEncode({'t': 'send', 'to': ?to, 'data': data});
     final ws = _ws;
     if (ws == null) {
       _pending.add(wire);
     } else {
-      ws.add(wire);
+      ws.send(wire);
     }
   }
 
@@ -231,7 +303,7 @@ class _WsRoom implements RelayRoom {
     final ws = _ws;
     _ws = null;
     if (ws != null) {
-      ws.add(jsonEncode({'t': 'leave'}));
+      ws.send(jsonEncode({'t': 'leave'}));
       ws.close();
     }
     _sub?.cancel();
@@ -240,8 +312,7 @@ class _WsRoom implements RelayRoom {
   }
 }
 
-Map<String, dynamic>? _decode(Object? raw) {
-  if (raw is! String) return null;
+Map<String, dynamic>? _decode(String raw) {
   try {
     final v = jsonDecode(raw);
     return v is Map<String, dynamic> ? v : null;

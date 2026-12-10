@@ -359,4 +359,129 @@ void main() {
       t.run(1000);
     });
   });
+
+  test('a host shows its game nearby, and it goes from the list when the room closes', () {
+    fakeAsync((async) {
+      final t = Table(async);
+      final seen = <List<NearbyRoom>>[];
+      final look = t.relay.nearby().listen(seen.add);
+      t.run();
+      expect(seen.last, isEmpty);
+      final dad = t.host('dad');
+      // Not before there is a game to show.
+      expect(seen.last, isEmpty);
+      dad.request(const Intent('start'));
+      t.run();
+      expect(seen.last.single.code, dad.code);
+      expect(seen.last.single.info['app'], 'conquest');
+      expect(seen.last.single.info['host'], 'dad');
+      expect(seen.last.single.info['lords'], ['Dad', 'Kid', 'Bot']);
+      // Renaming the host changes what the list says.
+      dad.rename('Big TV');
+      t.run();
+      expect(seen.last.single.info['host'], 'Big TV');
+      expect(device(dad.room!, 'dad')!.name, 'Big TV');
+      dad.end();
+      t.run(1000);
+      expect(seen.last, isEmpty);
+      look.cancel();
+    });
+  });
+
+  test('a device that renames itself is shown by its new name', () {
+    fakeAsync((async) {
+      final t = Table(async);
+      final dad = t.host('dad');
+      final kid = t.join('kid', dad.code);
+      kid.rename('Mom’s iPad');
+      t.run();
+      expect(device(dad.room!, 'kid')!.name, 'Mom’s iPad');
+      t.agree();
+      for (final g in t.games.values) {
+        g.end();
+      }
+      t.run(1000);
+    });
+  });
+
+  test('after the app closes, a device goes back into the game: joining it, or reopening it if it hosted', () {
+    fakeAsync((async) {
+      final t = Table(async);
+      final dad = t.host('dad');
+      final kid = t.join('kid', dad.code);
+      kid.request(const Intent.seat(1, 'me'));
+      t.run();
+      dad.request(const Intent('start'));
+      t.run();
+      t.play((g) => g.year >= 2);
+      final saved = kid.room!;
+      // Kid's app is closed; it opens again and goes back in while Dad still hosts.
+      kid.end();
+      t.run(1000);
+      late NetGame kid2;
+      NetGame.rejoin(t.relay, 'kid', 'kid', saved, now: t.now).then((g) => kid2 = g);
+      t.run();
+      t.games['kid'] = kid2;
+      expect(kid2.isHost, isFalse);
+      expect(kid2.status, NetStatus.online);
+      expect(controllerOf(kid2.room!, 1), 'kid');
+      t.agree();
+      // Everything closes (the TV is switched off). Kid can't bring it back alone…
+      final hostSaved = dad.room!;
+      dad.end();
+      kid2.end();
+      t.games.clear();
+      t.run(1000);
+      Object? refused;
+      NetGame.rejoin(t.relay, 'kid', 'kid', kid2.room!, now: t.now).catchError((Object e) {
+        refused = e;
+        return dad;
+      });
+      t.run();
+      expect(refused, isA<RelayError>().having((e) => e.reason, 'reason', 'no-room'));
+      // …but the host reopens it under its code, with the others away until they're back.
+      late NetGame dad2;
+      NetGame.rejoin(t.relay, 'dad', 'dad', hostSaved, now: t.now).then((g) => dad2 = g);
+      t.run();
+      t.games['dad'] = dad2;
+      expect(dad2.isHost, isTrue);
+      expect(dad2.code, hostSaved.code);
+      expect(isOnline(dad2.room!, 'kid'), isFalse);
+      late NetGame kid3;
+      NetGame.rejoin(t.relay, 'kid', 'kid', kid2.room!, now: t.now).then((g) => kid3 = g);
+      t.run();
+      t.games['kid'] = kid3;
+      expect(isOnline(dad2.room!, 'kid'), isTrue);
+      t.agree();
+      for (final g in t.games.values) {
+        g.end();
+      }
+      t.run(1000);
+    });
+  });
+
+  test('a game put online again keeps its code when it is free', () {
+    fakeAsync((async) {
+      final t = Table(async);
+      final game = createGame(setup().settings, setup().players);
+      late NetGame first;
+      NetGame.hostGame(t.relay, 'tv', 'TV', game, now: t.now).then((g) => first = g);
+      t.run();
+      final code = first.code;
+      first.end();
+      t.run(1000);
+      late NetGame again;
+      NetGame.hostGame(t.relay, 'tv', 'TV', game, code: code, now: t.now).then((g) => again = g);
+      t.run();
+      expect(again.code, code);
+      // Taken by another game meanwhile: a new code.
+      late NetGame other;
+      NetGame.hostGame(t.relay, 'tv', 'TV', game, code: code, now: t.now).then((g) => other = g);
+      t.run();
+      expect(other.code, isNot(code));
+      again.end();
+      other.end();
+      t.run(1000);
+    });
+  });
 }

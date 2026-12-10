@@ -3,3 +3,4 @@ dist
 .dat
 *.log
 agent.mjs
+.claude/worktrees/

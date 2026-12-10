@@ -8,6 +8,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -434,7 +435,7 @@ List<GameEvent> harvestSteps(List<LoggedEvent> events, List<int> order) {
 
 /// Works out a map's crosshair stops on another isolate (top level, so the
 /// closure sent there holds only the map).
-Future<Aim> _fewestStops(MapData map) => Isolate.run(() => Aim.fewest(map));
+Future<Aim> _fewestStops(MapData map) => kIsWeb ? Future(() => Aim.fewest(map)) : Isolate.run(() => Aim.fewest(map));
 
 /// The map, with a cursor moved by the remote's arrows.
 class MapView extends StatefulWidget {

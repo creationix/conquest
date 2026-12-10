@@ -1,7 +1,8 @@
-// From /_revision/sql.d.ts, version f301049d.
+// From /_revision/sql.d.ts, version ccee931c.
 // The types of what revision gives a page. Keep this file in the project, and
 // point TypeScript at it in tsconfig.json:
-//   "paths": { "/_revision/sql.js": ["./revision.d.ts"] }
+//   "include": [..., "revision.d.ts"]       for window.appUpdate, on every page
+//   "paths": { "/_revision/sql.js": ["./revision.d.ts"] }   for imports of sql.js
 
 /** What an action answered: the rows of its last statement, and what it changed. */
 export interface Answer<Row = Record<string, unknown>> {

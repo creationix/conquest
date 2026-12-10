@@ -17,6 +17,7 @@ export class GameHost {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pace: number;
   private stopped = false;
+  private paused = false;
 
   constructor(state: GameState, options: HostOptions = {}) {
     this.state = state;
@@ -39,6 +40,18 @@ export class GameHost {
     return undefined;
   }
 
+  /** Computer lords wait while paused (a menu is open). */
+  setPaused(paused: boolean) {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    this.scheduleAi();
+  }
+
+  setPace(pace: number) {
+    this.pace = pace;
+    this.scheduleAi();
+  }
+
   stop() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
@@ -51,7 +64,7 @@ export class GameHost {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const s = this.state;
-    if (s.phase === 'over') return;
+    if (s.phase === 'over' || this.paused || this.stopped) return;
     const ai = actors(s).filter((p) => p >= 0 && s.players[p].ai && s.players[p].alive);
     if (!ai.length) return;
     const delay = this.delayFor(s) * this.pace;

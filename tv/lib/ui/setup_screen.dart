@@ -40,6 +40,11 @@ class TitleScreen extends StatelessWidget {
   final void Function(SavedGame) onOpen;
   final VoidCallback onGames, onNew, onRules, onJoin;
   final FocusNode? rulesFocus;
+
+  /// The code of the online game this device was in when the app closed,
+  /// and why it couldn't go back in, if it tried.
+  final String? online, onlineNote;
+  final VoidCallback? onRejoin;
   const TitleScreen({
     super.key,
     required this.games,
@@ -49,6 +54,9 @@ class TitleScreen extends StatelessWidget {
     required this.onRules,
     required this.onJoin,
     this.rulesFocus,
+    this.online,
+    this.onlineNote,
+    this.onRejoin,
   });
 
   @override
@@ -70,19 +78,30 @@ class TitleScreen extends StatelessWidget {
             ),
             const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
             const SizedBox(height: 30),
+            if (online != null) ...[
+              TvButton(
+                'Back to online game $online',
+                sub: onlineNote ?? 'The game this device was in',
+                icon: 'person',
+                primary: true,
+                autofocus: true,
+                onPressed: onRejoin,
+              ),
+              const SizedBox(height: 12),
+            ],
             if (latest != null) ...[
               TvButton(
                 'Continue "${latest.name}"',
                 sub: describeGame(latest),
                 dots: humanDots(latest),
-                primary: true,
-                autofocus: true,
+                primary: online == null,
+                autofocus: online == null,
                 onPressed: () => onOpen(latest),
               ),
               const SizedBox(height: 12),
             ],
             if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
-            TvButton('New game', primary: latest == null, autofocus: latest == null, onPressed: onNew),
+            TvButton('New game', primary: latest == null && online == null, autofocus: latest == null && online == null, onPressed: onNew),
             const SizedBox(height: 12),
             TvButton('Join a game', sub: 'Hosted on another device', onPressed: onJoin),
             const SizedBox(height: 12),
