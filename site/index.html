@@ -18,8 +18,8 @@
   <link rel="stylesheet" href="style.css">
   <script>
     navigator.serviceWorker?.register('/_revision/sw.js?skip=app/', {scope: '/'}).catch(() => {});
-    // Older home-screen installations launched at the site root.
-    if (navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
+    // Older home-screen installs launch at the root. Browser tabs can also be fullscreen.
+    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
       location.replace('app/' + location.search + location.hash);
     }
   </script>
