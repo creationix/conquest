@@ -66,6 +66,28 @@ void main() {
     }
     expect(find.text('Domination'), findsOneWidget);
     expect(Store.loadLobby().settings.domination, isTrue);
+    // Captions can wrap, but each selector stays in the trailing column.
+    for (final size in [const Size(360, 640), const Size(768, 1024), const Size(1024, 768)]) {
+      tester.view.physicalSize = size;
+      await settle(tester);
+      final x = tester.getCenter(find.text('Domination')).dx;
+      for (final (label, value) in [
+        ('Level', 'Intermediate'),
+        ('Chance', 'Medium'),
+        ('Victory', 'Domination'),
+        ('Resources', 'Normal'),
+        ('Lands', 'Take turns'),
+      ]) {
+        final name = tester.getRect(find.text(label));
+        final selection = tester.getRect(find.text(value).first);
+        expect(selection.center.dx, closeTo(x, 1), reason: label);
+        expect(selection.left, greaterThan(name.right), reason: label);
+      }
+    }
+    tester.view.physicalSize = const Size(360, 640);
+    await settle(tester);
+    expect(find.text('Music'), findsOneWidget);
+    expect(find.text('Anchors Aweigh'), findsNothing);
     // Both setup actions stay visible while editing the last setting.
     await tester.ensureVisible(find.text('Sound'));
     await settle(tester);

@@ -364,6 +364,7 @@ class TvSpinner<T> extends StatefulWidget {
   final String Function(T) show;
   final ValueChanged<T> onChanged;
   final String? help;
+
   final bool wrap;
   final bool autofocus;
   final Color? dot;
@@ -434,83 +435,72 @@ class _TvSpinnerState<T> extends State<TvSpinner<T>> {
 
   Widget _body(bool focused) {
     final w = widget;
+    final keys = InputMode.keyboard.value;
     final i = w.values.indexOf(w.value);
-    final canLeft = w.wrap || i > 0, canRight = w.wrap || i < w.values.length - 1;
-    final stacked = (!InputMode.keyboard.value && w.help != null) || w.values.any((v) => w.show(v).length > 14);
-    final label = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          w.label,
-          style: const TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w500),
-        ),
-        if (w.help != null && (focused || !InputMode.keyboard.value)) Text(w.help!, style: tSmall),
-      ],
-    );
-    final value = Text(
-      w.show(w.value),
-      textAlign: TextAlign.center,
-      style: TextStyle(fontSize: stacked ? 14.5 : 16, fontWeight: FontWeight.w700),
-    );
-    Widget arrow(String t, bool on) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _step(t == '‹' ? -1 : 1),
-      child: SizedBox(
-        width: InputMode.keyboard.value ? null : 32,
-        height: InputMode.keyboard.value ? null : 30,
-        child: Center(
-          child: Text(
-            t,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: focused && on ? accent : muted.withValues(alpha: on ? 0.8 : 0.25),
-            ),
+    Widget arrow(String glyph, int step) {
+      final enabled = w.wrap || (i + step >= 0 && i + step < w.values.length);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _step(step),
+        child: SizedBox(
+          width: keys ? 26 : 40,
+          height: keys ? 26 : 44,
+          child: Center(
+            child: Text(glyph, style: TextStyle(fontSize: 21, height: 1, color: enabled ? accent : muted.withValues(alpha: 0.4))),
           ),
         ),
-      ),
-    );
+      );
+    }
+
     return GestureDetector(
       onTap: () => _step(1),
       child: FocusFrame(
         focused: focused,
         tint: w.dot,
-        child: stacked
-            // A long value (a payment, say) gets the whole width, under its label.
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
+        padding: EdgeInsets.fromLTRB(12, keys ? 6 : 4, 6, keys ? 6 : 4),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Reserve the same trailing column for every value. Only the
+            // explanation on the left can change the height of the row.
+            final width = math.min(keys ? 156.0 : 178.0, box.maxWidth * .58);
+            return Row(
+              children: [
+                if (w.dot != null) ...[Dot(w.dot!), const SizedBox(width: 8)],
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: w.help != null && !keys && box.maxWidth < 400 ? 52 : 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(w.label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                        if (w.help != null) ...[const SizedBox(height: 3), Text(w.help!, style: tSmall.copyWith(fontWeight: FontWeight.w400))],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: width,
+                  decoration: const BoxDecoration(color: Color(0x65091d27), borderRadius: BorderRadius.all(Radius.circular(9))),
+                  child: Row(
                     children: [
-                      if (w.dot != null) ...[Dot(w.dot!), const SizedBox(width: 8)],
-                      Expanded(child: label),
+                      arrow('‹', -1),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(w.show(w.value), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                      arrow('›', 1),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      arrow('‹', canLeft),
-                      const SizedBox(width: 6),
-                      Expanded(child: value),
-                      const SizedBox(width: 6),
-                      arrow('›', canRight),
-                    ],
-                  ),
-                ],
-              )
-            : Row(
-                children: [
-                  if (w.dot != null) ...[Dot(w.dot!), const SizedBox(width: 8)],
-                  Expanded(child: label),
-                  arrow('‹', canLeft),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(constraints: const BoxConstraints(minWidth: 70), child: value),
-                  const SizedBox(width: 8),
-                  arrow('›', canRight),
-                ],
-              ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -593,7 +583,7 @@ class _SoundSettingsState extends State<SoundSettings> {
       values: SoundLevel.values,
       value: Sound.level,
       show: (l) => soundLevelNames[l]!,
-      help: 'Soft suits evenings; Full brings out a subwoofer.',
+      help: 'Soft for quiet play, Full for deeper bass.',
       onChanged: (l) => setState(() => Sound.setLevel(l)),
     );
     final ambience = TvSpinner<bool>(
@@ -616,7 +606,6 @@ class _SoundSettingsState extends State<SoundSettings> {
   }
 }
 
-/// Music on or off, and a button for each piece to hear it right away.
 /// How quickly the computer lords move.
 class SpeedSettings extends StatefulWidget {
   const SpeedSettings({super.key});
@@ -631,7 +620,7 @@ class _SpeedSettingsState extends State<SpeedSettings> {
     values: const ['slow', 'normal', 'fast'],
     value: Store.speed,
     show: (v) => const {'slow': 'Slow', 'normal': 'Normal', 'fast': 'Fast'}[v]!,
-    help: 'How long computer lords pause to show each move.',
+    help: 'Pause between computer moves.',
     onChanged: (v) => setState(() => Store.speed = v),
   );
 }
@@ -653,8 +642,8 @@ class _HoverSettingsState extends State<HoverSettings> {
     label: 'Mouse hover',
     values: const [true, false],
     value: InputMode.hover.value,
-    show: (on) => on ? 'On' : 'Off (like touch)',
-    help: 'Off, the mouse acts like a finger: no hover, and a first tap previews.',
+    show: (on) => on ? 'On' : 'Off',
+    help: 'Turn off to preview with a click.',
     onChanged: (on) => setState(() {
       InputMode.hover.value = on;
       Store.hover = on;
@@ -669,39 +658,13 @@ class MusicSettings extends StatefulWidget {
 }
 
 class _MusicSettingsState extends State<MusicSettings> {
-  static const _pieces = [('Anchors Aweigh', 'anchors'), ('La Marseillaise', 'marseillaise'), ('Bach: Prelude in C', 'prelude'), ('Beethoven: Fifth', 'fate')];
-
-  Widget _play(String title, String name) => Expanded(
-    child: TvButton(
-      title,
-      onPressed: () {
-        if (name == 'fate') {
-          Sound.stopMusic();
-          Sound.fate(force: true);
-        } else {
-          Sound.playMusic(name, force: true);
-        }
-      },
-    ),
-  );
-
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TvSpinner<bool>(
-        label: 'Music',
-        values: const [false, true],
-        value: Sound.music,
-        show: (on) => on ? 'On' : 'Off',
-        help: 'A march for each battle you win, Bach for the final victory.',
-        onChanged: (on) => setState(() => Sound.setMusic(on)),
-      ),
-      const SizedBox(height: 6),
-      for (var r = 0; r < _pieces.length; r += 2) ...[
-        Row(children: [_play(_pieces[r].$1, _pieces[r].$2), const SizedBox(width: 10), _play(_pieces[r + 1].$1, _pieces[r + 1].$2)]),
-        const SizedBox(height: 6),
-      ],
-    ],
+  Widget build(BuildContext context) => TvSpinner<bool>(
+    label: 'Music',
+    values: const [false, true],
+    value: Sound.music,
+    show: (on) => on ? 'On' : 'Off',
+    help: 'Music for moves and victories.',
+    onChanged: (on) => setState(() => Sound.setMusic(on)),
   );
 }

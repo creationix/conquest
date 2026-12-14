@@ -105,13 +105,12 @@ class Sound with WidgetsBindingObserver {
   static Timer? _songTimer;
 
   /// Plays a piece of music, replacing any piece already playing. The wind
-  /// and sea step back for as long as it lasts. `force` plays it even with
-  /// music turned off (the sound test).
-  static void playMusic(String name, {double gain = 1, double delayMs = 0, bool force = false}) {
-    if (!_enabled || level == SoundLevel.off || !_foreground || !(music || force)) return;
+  /// and sea step back for as long as it lasts.
+  static void playMusic(String name, {double gain = 1, double delayMs = 0}) {
+    if (!_enabled || level == SoundLevel.off || !_foreground || !music) return;
     if (delayMs > 0) {
       _songTimer?.cancel();
-      _songTimer = Timer(Duration(milliseconds: delayMs.round()), () => playMusic(name, gain: gain, force: force));
+      _songTimer = Timer(Duration(milliseconds: delayMs.round()), () => playMusic(name, gain: gain));
       return;
     }
     stopMusic();
@@ -173,10 +172,10 @@ class Sound with WidgetsBindingObserver {
 
   /// A computer lord makes a move on the map: da-da-da-DUM, alternating
   /// G-G-G-E♭ and F-F-F-D as in the symphony, never two on top of each other.
-  static void fate({bool force = false}) {
-    if (!(music || force)) return;
+  static void fate() {
+    if (!music) return;
     final now = DateTime.now();
-    if (!force && now.difference(_lastFate).inMilliseconds < 1200) return;
+    if (now.difference(_lastFate).inMilliseconds < 1200) return;
     _lastFate = now;
     play(_fateLow ? 'fate2' : 'fate', gain: 0.75);
     _fateLow = !_fateLow;

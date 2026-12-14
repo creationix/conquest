@@ -3305,8 +3305,9 @@ class _GameScreenState extends State<GameScreen> {
       const SoundSettings(row: true),
       const SizedBox(height: 6),
       const MusicSettings(),
+      const SizedBox(height: 6),
       const SpeedSettings(),
-      if (desktop) const HoverSettings(),
+      if (desktop) ...[const SizedBox(height: 6), const HoverSettings()],
       const SizedBox(height: 8),
       TvButton('Leave this game', onPressed: widget.onExit),
     ], width: alive.length > 4 ? 732 : 560);

@@ -13,10 +13,10 @@ import 'widgets.dart';
 
 const levelNames = {1: 'Beginner', 2: 'Intermediate', 3: 'Advanced', 4: 'Expert'};
 const levelHelp = {
-  1: 'Only gold and horses, and no trading. Great for a first game.',
-  2: 'Adds iron, coal and timber. Trade goods with three or more lords.',
-  3: 'Adds boats, so lords can cross the water.',
-  4: 'Weapons, horses and boats can also be moved during shipment.',
+  1: 'Start with gold and horses. No trading.',
+  2: 'Add iron, coal, timber and trade.',
+  3: 'Build boats to cross the seas.',
+  4: 'Move units during Shipment.',
 };
 
 /// The rules a game was set up with, as label and value, worded as on the setup screen.
@@ -203,6 +203,8 @@ class _SetupScreenState extends State<SetupScreen> {
     final players = lobby.players;
     final humans = players.where((p) => !p.ai).length;
     final canStart = players.length >= 2;
+    final previewState = _previewState();
+    final sites = previewState.territories.where((t) => t.site != null).length;
     final mapValue = s.map.kind == 'classic' ? 'classic' : s.map.size;
     // Keep both exits within reach when scrolling through a long touch setup.
     // A remote uses the original single list so Up/Down never skips a row.
@@ -267,7 +269,7 @@ class _SetupScreenState extends State<SetupScreen> {
               label: 'Chance',
               values: const ['low', 'medium', 'high'],
               value: s.chance,
-              help: const {'low': 'The stronger side always wins.', 'medium': 'Ties are a coin toss.', 'high': 'Long shots can win.'}[s.chance],
+              help: const {'low': 'Attackers win ties.', 'medium': 'A coin toss breaks ties.', 'high': 'Long shots can win.'}[s.chance],
               show: (v) => const {'low': 'Low', 'medium': 'Medium', 'high': 'High'}[v]!,
               onChanged: (v) => _change(() => s.chance = v),
             ),
@@ -277,7 +279,7 @@ class _SetupScreenState extends State<SetupScreen> {
               values: const [3, 4, 5, 6, 0],
               value: s.citiesToWin,
               show: (v) => v == 0 ? 'Domination' : '$v cities',
-              help: s.domination ? 'Be the last lord standing. Build as many cities as you like.' : 'Lead at year’s end with enough cities, or choose Domination.',
+              help: s.domination ? 'Last lord standing. No city limit.' : 'Reach the goal and lead at year’s end.',
               onChanged: (v) => _change(() => s.citiesToWin = v),
             ),
             const SizedBox(height: 6),
@@ -285,6 +287,7 @@ class _SetupScreenState extends State<SetupScreen> {
               label: 'Resources',
               values: const ['low', 'medium', 'high'],
               value: s.abundance,
+              help: '$sites of ${previewState.territories.length} lands have resources.',
               show: (v) => const {'low': 'Scarce', 'medium': 'Normal', 'high': 'Plentiful'}[v]!,
               onChanged: (v) => _change(() => s.abundance = v),
             ),
@@ -293,7 +296,7 @@ class _SetupScreenState extends State<SetupScreen> {
               label: 'Lands',
               values: const ['pick', 'deal'],
               value: s.selection,
-              help: s.selection == 'pick' ? 'Lords take turns claiming lands.' : 'Dealt out fairly at random.',
+              help: s.selection == 'pick' ? 'Choose one land at a time.' : 'Deal lands evenly at random.',
               show: (v) => v == 'pick' ? 'Take turns' : 'Deal',
               onChanged: (v) => _change(() => s.selection = v),
             ),
@@ -304,7 +307,7 @@ class _SetupScreenState extends State<SetupScreen> {
               label: 'World',
               values: const ['small', 'medium', 'large', 'classic'],
               value: mapValue,
-              help: mapValue == 'classic' ? 'The hand-drawn map from 2010. Needs boats (Advanced+).' : null,
+              help: mapValue == 'classic' ? 'Needs boats (Advanced or Expert).' : null,
               show: (v) => const {'small': 'Small', 'medium': 'Medium', 'large': 'Large', 'classic': 'Classic'}[v]!,
               onChanged: (v) => _change(() {
                 if (v == 'classic') {
@@ -334,8 +337,9 @@ class _SetupScreenState extends State<SetupScreen> {
             const SoundSettings(),
             const SizedBox(height: 6),
             const MusicSettings(),
+            const SizedBox(height: 6),
             const SpeedSettings(),
-            if (desktop) const HoverSettings(),
+            if (desktop) ...[const SizedBox(height: 6), const HoverSettings()],
             if (!pinned) back,
           ],
         ),
@@ -364,10 +368,10 @@ class _SetupScreenState extends State<SetupScreen> {
     final preview = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: MapView(state: _previewState(), interactive: false)),
+        Expanded(child: MapView(state: previewState, interactive: false)),
         const SizedBox(height: 8),
         Text(
-          'Map ${s.seed} · ${_previewState().territories.length} lands · ${levelNames[s.level]} · ${s.domination ? 'Domination' : '${s.citiesToWin} cities to win'}',
+          'Map ${s.seed} · ${previewState.territories.length} lands · ${levelNames[s.level]} · ${s.domination ? 'Domination' : '${s.citiesToWin} cities to win'}',
           textAlign: TextAlign.center,
           style: tMuted,
         ),
