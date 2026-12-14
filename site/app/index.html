@@ -13,8 +13,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Conquest">
   <title>Conquest</title>
-  <link rel="icon" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <meta name="release" content="dev">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
   <style>html, body { margin: 0; height: 100%; background: #091d27; overscroll-behavior: none; touch-action: none; }</style>
   <script>
@@ -35,6 +37,10 @@
   </script>
 </head>
 <body>
+  <div id="opening" style="display:grid;place-content:center;position:fixed;inset:0">
+    <img src="icons/icon-192.png" width="96" height="96" style="border-radius:22%" alt="Opening Conquest">
+  </div>
+  <script>window.addEventListener('flutter-first-frame', () => document.getElementById('opening')?.remove(), {once:true});</script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

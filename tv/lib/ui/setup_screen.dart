@@ -62,7 +62,8 @@ class TitleScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final latest = games.firstOrNull;
-    return Center(
+    final portrait = isPortrait(context);
+    final menu = Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: SizedBox(
@@ -71,18 +72,20 @@ class TitleScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const CustomPaint(
-                painter: _Crest(),
-                child: Center(heightFactor: 1.6, child: GameIcon('city', size: 60, color: accent)),
-              ),
-              const SizedBox(height: 8),
+              if (!portrait) ...[
+                const CustomPaint(
+                  painter: _Crest(),
+                  child: Center(heightFactor: 1.6, child: GameIcon('city', size: 60, color: accent)),
+                ),
+                const SizedBox(height: 8),
+              ],
               const Text(
                 'Conquest',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1),
               ),
               const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
-              const SizedBox(height: 30),
+              SizedBox(height: portrait ? 22 : 30),
               if (online != null) ...[
                 TvButton(
                   'Back to online game $online',
@@ -106,14 +109,50 @@ class TitleScreen extends StatelessWidget {
                 const SizedBox(height: 12),
               ],
               if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
-              TvButton('New game', primary: latest == null && online == null, autofocus: latest == null && online == null, onPressed: onNew),
+              TvButton(
+                'New game',
+                icon: portrait ? 'city' : null,
+                primary: latest == null && online == null,
+                autofocus: latest == null && online == null,
+                onPressed: onNew,
+              ),
               const SizedBox(height: 12),
-              TvButton('Join a game', sub: 'Hosted on another device', onPressed: onJoin),
+              TvButton('Join a game', icon: portrait ? 'person' : null, sub: 'Hosted on another device', onPressed: onJoin),
               const SizedBox(height: 12),
-              TvButton('How to play', focusNode: rulesFocus, onPressed: onRules),
+              TvButton('How to play', icon: portrait ? 'star' : null, focusNode: rulesFocus, onPressed: onRules),
             ],
           ),
         ),
+      ),
+    );
+    if (!portrait) return menu;
+
+    // Let the illustration yield space to saves and rejoin prompts on short phones.
+    final height = MediaQuery.sizeOf(context).height;
+    final reserve = 324 + (latest == null ? 0 : 80) + (games.length > 1 ? 60 : 0) + (online == null ? 0 : 80);
+    final top = (height - reserve).clamp(0.0, height * .48);
+    return ColoredBox(
+      color: bg,
+      child: Stack(
+        children: [
+          if (top > 0)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: top + 38,
+              child: const RepaintBoundary(
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00091d27), bg], stops: [.58, 1]),
+                  ),
+                  child: Image(image: AssetImage('assets/harbor.jpg'), fit: BoxFit.cover, alignment: Alignment(.80, -.6), excludeFromSemantics: true),
+                ),
+              ),
+            ),
+          Positioned.fill(top: top, child: menu),
+        ],
       ),
     );
   }
@@ -165,6 +204,16 @@ class _SetupScreenState extends State<SetupScreen> {
     final humans = players.where((p) => !p.ai).length;
     final canStart = players.length >= 2;
     final mapValue = s.map.kind == 'classic' ? 'classic' : s.map.size;
+    // Keep both exits within reach when scrolling through a long touch setup.
+    // A remote uses the original single list so Up/Down never skips a row.
+    final pinned = !InputMode.keyboard.value;
+    final start = TvButton(
+      canStart ? 'Start the game' : 'Choose at least two lords',
+      primary: true,
+      autofocus: true,
+      onPressed: canStart ? () => widget.onStart(lobby) : null,
+    );
+    final back = TvButton('Back', expand: !pinned, onPressed: widget.onBack);
     final settings = FocusTraversalGroup(
       // Inner padding leaves room for the focused row's ring, which grows a little.
       child: SingleChildScrollView(
@@ -176,13 +225,7 @@ class _SetupScreenState extends State<SetupScreen> {
               'New game',
               style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: textColor),
             ),
-            const SizedBox(height: 12),
-            TvButton(
-              canStart ? 'Start the game' : 'Choose at least two lords',
-              primary: true,
-              autofocus: true,
-              onPressed: canStart ? () => widget.onStart(lobby) : null,
-            ),
+            if (!pinned) ...[const SizedBox(height: 12), start],
             const SizedBox(height: 16),
             const Text('LORDS', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
             const SizedBox(height: 6),
@@ -197,7 +240,14 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
               const SizedBox(height: 6),
             ],
-            Text(humans > 1 ? 'Take turns on this device.' : 'Computer lords fill the other seats.', style: tSmall),
+            Text(
+              humans == 0
+                  ? 'All lords are computers. Choose Person to play.'
+                  : humans > 1
+                  ? 'Take turns on this device.'
+                  : 'Computer lords fill the other seats.',
+              style: humans == 0 ? tSmall.copyWith(color: accent) : tSmall,
+            ),
             const SizedBox(height: 16),
             const Text('RULES', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
             const SizedBox(height: 6),
@@ -285,11 +335,31 @@ class _SetupScreenState extends State<SetupScreen> {
             const MusicSettings(),
             const SpeedSettings(),
             if (desktop) const HoverSettings(),
-            TvButton('Back', onPressed: widget.onBack),
+            if (!pinned) back,
           ],
         ),
       ),
     );
+    final controls = pinned
+        ? Column(
+            children: [
+              Expanded(child: settings),
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: line)),
+                ),
+                child: Row(
+                  children: [
+                    back,
+                    const SizedBox(width: 10),
+                    Expanded(child: start),
+                  ],
+                ),
+              ),
+            ],
+          )
+        : settings;
     final preview = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -311,7 +381,7 @@ class _SetupScreenState extends State<SetupScreen> {
           children: [
             SizedBox(height: (MediaQuery.sizeOf(context).height * .3).clamp(128, 300), child: preview),
             const SizedBox(height: 4),
-            Expanded(child: settings),
+            Expanded(child: controls),
           ],
         ),
       );
@@ -321,7 +391,7 @@ class _SetupScreenState extends State<SetupScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(width: 424, child: settings),
+          SizedBox(width: 424, child: controls),
           const SizedBox(width: 28),
           Expanded(child: preview),
         ],

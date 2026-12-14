@@ -18,6 +18,7 @@ import 'icons.dart';
 import 'map_view.dart';
 import 'perf.dart';
 import 'sound.dart';
+import 'standings.dart';
 import 'rules_view.dart';
 import 'net_session.dart';
 import 'session.dart';
@@ -125,7 +126,7 @@ class _GameScreenState extends State<GameScreen> {
   /// The turn whose cursor has been put on its best target, once per turn.
   String _aimedTurn = '';
 
-  /// Conquest's modes: the menu (focus in the panel), 'aim' (the map, to
+  /// Conquest's modes: the menu, 'end' to confirm a pass, 'aim' (the map, to
   /// choose a target), 'info' (the map, to look), 'stock' (the map, to move
   /// the stockpile). With `_aim` set, the attack options (focus in the panel).
   String _mode = 'menu';
@@ -2579,7 +2580,7 @@ class _GameScreenState extends State<GameScreen> {
     final targets = _attackTargets(seat);
     final spent = left <= 0;
     if (_aim != null && (spent || !targets.contains(_aim))) _aim = null;
-    if (spent && (_mode == 'aim' || _mode == 'stock')) _mode = 'menu';
+    if (spent && (_mode == 'aim' || _mode == 'stock' || _mode == 'end')) _mode = 'menu';
     final title =
         '${p.name}: ${spent
             ? 'no attacks left'
@@ -2614,6 +2615,22 @@ class _GameScreenState extends State<GameScreen> {
     });
     final target = _aim;
 
+    if (target == null && _mode == 'end') {
+      return _Panel(
+        [
+          _who(seat, 'End your turn?', left == 1 ? 'You still have one attack.' : 'You still have $left attacks.'),
+          if (best != null) _p('Best odds: ${labels[best]} at ${_tname(best)}.'),
+          TvButton('Keep playing', primary: true, focusNode: _primary, onPressed: () => mode('menu')),
+          _gap(),
+          TvButton('End turn anyway', onPressed: () => _act(Action('done', seat))),
+          _gap(16),
+          Standings(s),
+        ],
+        hl: Highlight(labels: labels),
+        focus: _Focus.primary,
+      );
+    }
+
     if (target == null && _mode == 'menu') {
       final first = !spent && targets.isNotEmpty;
       return _Panel(
@@ -2624,7 +2641,21 @@ class _GameScreenState extends State<GameScreen> {
             _gap(),
           ],
           if (canMoveStock) ...[TvButton('Move stockpile', icon: 'stockpile', sub: 'Uses an attack', onPressed: () => mode('stock')), _gap()],
-          TvButton('End turn', primary: !first, focusNode: first ? null : _primary, onPressed: () => _act(Action('done', seat))),
+          TvButton(
+            'End turn',
+            primary: !first,
+            focusNode: first ? null : _primary,
+            onPressed: () {
+              if (bestOdds > 0) {
+                mode('end');
+              } else {
+                _act(Action('done', seat));
+              }
+            },
+          ),
+          // The roster already shows every score. Call out the race when a
+          // single capture could put someone over the finish line.
+          Standings(s, closeRaceOnly: true),
         ],
         hl: Highlight(labels: labels),
         focus: _Focus.primary,
@@ -3084,7 +3115,7 @@ class _GameScreenState extends State<GameScreen> {
     final recap = _recap(seat);
     return _card([
       _badge('shield', lordFill(p.color)),
-      Text('PASS THE REMOTE', textAlign: TextAlign.center, style: tSmall.copyWith(letterSpacing: 1.5)),
+      Text(InputMode.keyboard.value ? 'PASS THE REMOTE' : 'PASS THE DEVICE', textAlign: TextAlign.center, style: tSmall.copyWith(letterSpacing: 1.5)),
       const SizedBox(height: 4),
       Text("${p.name}'s turn", textAlign: TextAlign.center, style: tTitle.copyWith(fontSize: 26)),
       const SizedBox(height: 8),
@@ -3156,6 +3187,8 @@ class _GameScreenState extends State<GameScreen> {
       ),
       const SizedBox(height: 10),
       TvButton('Back to the title', onPressed: widget.onExit),
+      _gap(18),
+      Standings(s),
     ]);
   }
 

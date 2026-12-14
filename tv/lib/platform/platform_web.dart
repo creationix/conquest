@@ -185,5 +185,12 @@ void setIdle(bool idle) {
   if (f.isA<JSFunction>()) (f as JSFunction).callAsFunction(null, idle.toJS);
 }
 
+/// Revision supplies the release tag on deploys, or a preview version.
+String get releaseLabel {
+  String? meta(String name) => web.document.querySelector('meta[name="$name"]')?.getAttribute('content');
+  final tag = meta('release');
+  return tag == null || tag == 'dev' ? meta('version') ?? 'dev' : tag;
+}
+
 /// Saves from the retired TypeScript client live outside Flutter preferences.
 String? legacyValue(String key) => web.window.localStorage.getItem(key);
