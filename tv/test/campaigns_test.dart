@@ -1,11 +1,57 @@
 import 'package:conquest_tv/engine/ai.dart';
+import 'package:conquest_tv/engine/map.dart' show MapData;
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../tool/campaigns.dart' as arena;
 
+GameState line(List<int> owners) => GameState(
+  settings: Settings(chance: 'low'),
+  map: MapData(name: 'Line', width: owners.length, height: 1, cells: List.generate(owners.length, (i) => i)),
+  seed: 1,
+  players: [for (var i = 0; i < 2; i++) Player(id: i, name: 'Lord $i', color: i, ai: true)],
+  territories: [for (final owner in owners) TerritoryState(owner: owner)],
+  order: [0, 1],
+  phase: 'conquest',
+  year: 2,
+  conquest: ConquestState(2),
+);
+
 void main() {
+  test('take the approach to a city only when a second attack remains', () {
+    final s = line([1, 0, 1, 1, 0]);
+    s.territories[0].site = 'gold';
+    s.territories[1]
+      ..weapon = true
+      ..horse = true;
+    s.territories[3].city = true;
+    s.territories[4].horse = true;
+    final plan = chooseAction(s, 0)!;
+    expect(plan.target, 2);
+    final pending = apply(s, plan);
+    final captured = apply(pending, chooseAction(pending, 0)!);
+    expect(captured.territories[2].owner, 0);
+    expect(chooseAction(captured, 0)!.target, 3);
+    s.conquest.attacksLeft = 1;
+    expect(chooseAction(s, 0)!.target, 0);
+  });
+
+  test('build where a city adds production instead of covering the same mine twice', () {
+    final s = line([0, 0, 0, 0, 0, 1])..phase = 'development';
+    s.players[0]
+      ..stock = Stock(4)
+      ..stockpile = 0;
+    s.territories[0].city = true;
+    s.territories[1].site = 'gold';
+    s.territories[2].site = 'horses';
+    s.territories[4].site = 'timber';
+    final move = chooseAction(s, 0)!;
+    expect(move.item, 'city');
+    expect(isDoubled(s, 4), false);
+    expect(isDoubled(apply(s, move), 4), true);
+  });
+
   test('every block covers each rules level and seat count, with legal maps', () {
     for (var cell = 0; cell < 24; cell++) {
       final cases = List.generate(12, (i) => arena.Scenario.at('check', i * 24 + cell));

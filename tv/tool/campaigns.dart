@@ -149,14 +149,27 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
     final caps = group.where((r) => r['winner'] == null).length;
     final completed = group.where((r) => r['winner'] != null).map((r) => r['years'] as int).toList()..sort();
     final wins = group.where((r) => r['outcome'] == 'candidate').length;
-    final score = reference == null ? '' : '  candidate ${((wins + caps / 2) * 100 / group.length).toStringAsFixed(1)}%';
+    final score = reference == null
+        ? ''
+        : '  wins $wins  reference ${completed.length - wins}  candidate score ${((wins + caps / 2) * 100 / group.length).toStringAsFixed(1)}%';
     stderr.writeln('$label  games ${group.length}  capped $caps  median years ${completed.isEmpty ? "-" : completed[completed.length ~/ 2]}$score');
   }
 
   report('All', rows);
-  for (var level = 1; level <= 4; level++) {
-    final group = rows.where((r) => (r['settings'] as Row)['level'] == level).toList();
-    if (group.isNotEmpty) report('L$level ', group);
+  final groups = <String, List<Row>>{};
+  for (final row in rows) {
+    final settings = row['settings'] as Row;
+    final map = settings['map'] as Row;
+    for (final key in [
+      'players ${row['players']}',
+      for (final field in ['level', 'chance', 'selection', 'abundance', 'citiesToWin']) '$field ${settings[field]}',
+      if (map['kind'] == 'classic') 'map classic' else ...['map ${map['size']}', 'water ${map['water']}'],
+    ]) {
+      (groups[key] ??= []).add(row);
+    }
+  }
+  for (final key in groups.keys.toList()..sort()) {
+    report(key, groups[key]!);
   }
 }
 

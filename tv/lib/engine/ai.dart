@@ -1,6 +1,5 @@
-// A straightforward computer lord: greedy, a little cautious, never cheats.
-// It reads the same state everyone sees and returns one action at a time.
-// Ported from src/engine/ai.ts.
+// Deterministic policy. Score the current position and local follow-ups
+// without sampling future rolls. Keep src/engine/ai.ts in sync.
 
 import 'dart:math' as math;
 
@@ -73,7 +72,7 @@ Action? chooseAction(GameState s, int p) {
           if (a.side == 'attacker') att += a.strength;
           if (a.side == 'defender') def += a.strength;
         }
-        final threshold = s.settings.chance == 'high' ? 0.55 : 0.5;
+        final threshold = s.settings.chance == 'high' ? 0.2 : 0.5;
         return winOdds(s, att, def) >= threshold ? Action('attack', p) : Action('cancel', p);
       }
       if (s.conquest.attacksLeft <= 0) return Action('done', p);
@@ -129,12 +128,13 @@ Action? _develop(GameState s, int p) {
     final r = _cheapest(s, stock, 'city');
     var best = -1;
     var score = double.negativeInfinity;
+    // Pastures and sites already covered by a city gain no extra production.
+    double yieldGain(int id) => s.territories[id].site == 'horses' || isDoubled(s, id) ? 0 : _valueOf(s, id);
     for (final t in mine) {
       if (!canPlace(s, p, 'city', t)) continue;
-      // Cities double nearby production and are prizes: keep them safe.
-      var v = _valueOf(s, t);
+      var v = yieldGain(t);
       for (final n in neighbors(s, t)) {
-        if (s.territories[n].owner == p) v += _valueOf(s, n) * 0.8;
+        if (s.territories[n].owner == p) v += yieldGain(n);
       }
       v -= math.max(0, _threat(s, p, t) + 2) * 0.6;
       if (v > score) {
@@ -144,20 +144,25 @@ Action? _develop(GameState s, int p) {
     }
     if (best >= 0 && r != null) return Action('build', p, item: 'city', territory: best, pay: r.pay);
   }
-  // Save gold for a city if we are close to affording one.
-  final cityGold = stock.gold >= 2 && stock.gold < 4 && cityCount(s, p) < s.settings.citiesToWin;
+  // Invest early, but preserve savings when one more city reaches the goal.
   if (items.contains('weapon')) {
     final r = _cheapest(s, stock, 'weapon');
-    if (r != null && !(r.pay == 'gold' && cityGold && territoriesOf(s, p).length > 3)) {
+    final cities = cityCount(s, p);
+    final save =
+        stock.gold < 4 && cities < s.settings.citiesToWin && (cities + 1 == s.settings.citiesToWin || (s.settings.chance == 'high' && mine.length > 3));
+    if (r != null && !(r.pay == 'gold' && save)) {
       var best = -1;
       var score = double.negativeInfinity;
       for (final t in mine) {
         if (!canPlace(s, p, 'weapon', t)) continue;
         var v = (_threat(s, p, t) + (s.territories[t].city ? 3 : 0) + (s.players[p].stockpile == t ? 4 : 0)).toDouble();
-        // Also value weapons that border juicy enemy land.
+        // Prefer borders where the bonus actually changes the odds.
         for (final n in neighbors(s, t)) {
           final o = s.territories[n].owner;
-          if (o != p) v += (_valueOf(s, n) + (s.territories[n].city ? 3 : 0)) * 0.3;
+          if (o == p) continue;
+          final a = bearing(s, p, n), d = defense(s, n);
+          final gain = winOdds(s, a + 3, d) - winOdds(s, a, d);
+          v += (gain + 0.15) * (3 + _valueOf(s, n) + (s.territories[n].city ? 6 : 0));
         }
         if (v > score) {
           score = v;
@@ -182,13 +187,6 @@ Action? _ship(GameState s, int p) {
     return Action('ship', p, move: Move('stockpile', to: best));
   }
   return null;
-}
-
-class _Candidate {
-  final int target;
-  final Force? force;
-  final double odds, value;
-  _Candidate(this.target, this.force, this.odds, this.value);
 }
 
 List<Force?> _forcesFor(GameState s, int p, int target) {
@@ -230,37 +228,69 @@ Set<int> _triedThisPhase(GameState s, int p) {
   return tried;
 }
 
+/// Estimate the best second attack unlocked by a capture. The captured
+/// land starts supporting us and stops supporting its old owner. Ignore
+/// reinforcements and third parties in this estimate. Never stack two bonuses.
+double _followUp(GameState s, int p, int target, Set<int> tried) {
+  final t = s.territories[target];
+  final swing = 1 + unitPoints(t);
+  var best = 0.0;
+  for (final n in neighbors(s, target)) {
+    final next = s.territories[n];
+    if (next.owner == p || tried.contains(n)) continue;
+    final a = bearing(s, p, n), d = defense(s, n);
+    final gain = winOdds(s, a + swing, next.owner == t.owner ? d - swing : d) - winOdds(s, a, d);
+    best = math.max(best, gain * (2 + _valueOf(s, n) + (next.city ? 9 : 0)));
+  }
+  return best;
+}
+
 Action? _conquer(GameState s, int p) {
   final T = s.territories;
-  final candidates = <_Candidate>[];
+  Action? best;
+  var bestScore = 0.4;
+  // An uncertain attack can still be withdrawn after neighbors choose.
+  final threshold = s.settings.chance == 'high' ? 0.2 : 0.25;
+  final canFollow = s.conquest.attacksLeft > 1;
   final lead = _leader(s);
   // Never ask the same neighbors about the same land twice in one turn.
   final tried = _triedThisPhase(s, p);
   for (var target = 0; target < T.length; target++) {
     final t = T[target];
     if (t.owner == p || tried.contains(target)) continue;
+    final touching = neighbors(s, target).any((n) => T[n].owner == p);
+    if (!touching && s.settings.level < 3) continue;
+    double? follow;
     for (final force in _forcesFor(s, p, target)) {
-      final touching = neighbors(s, target).any((n) => T[n].owner == p);
       if (!touching && force?.kind != 'boat') continue;
       final pv = previewAttack(s, p, target, force);
       if (!pv.possible) continue;
-      // Assume undecided third parties split evenly.
-      final odds = pv.allies.isNotEmpty ? (pv.best + pv.worst) / 2 : winOdds(s, pv.attack, pv.defense);
-      var value = 1 + _valueOf(s, target) * 1.5 + (t.city ? 6 : 0) + (t.weapon ? 2 : 0) + (t.horse ? 1 : 0) + t.boats.length;
+      // Prefer attacks that work without help. Still consider a favorable alliance.
+      final alone = winOdds(s, pv.attack, pv.defense);
+      final odds = pv.allies.isEmpty ? alone : (2 * alone + pv.best + pv.worst) / 4;
+      if (odds < threshold) continue;
+      var value = 1 + _valueOf(s, target) * 1.5 + (t.city ? 14 : 0) + (t.weapon ? 2 : 0) + (t.horse ? 1 : 0) + t.boats.length;
       if (t.owner >= 0 && s.players[t.owner].stockpile == target) {
         value += s.players[t.owner].stock.total * 1.2 + 2;
       }
       if (t.owner == lead) value += 1.5;
+      if (canFollow) value += follow ??= _followUp(s, p, target, tried);
       if (t.owner < 0) value -= 0.5;
-      // Risking units costs something if we lose.
-      final risk = force == null ? 0 : (force.kind == 'boat' ? 2 : 1) + (force.kind == 'horse' && force.weaponFrom != null ? 2 : 0);
-      candidates.add(_Candidate(target, force, odds, value * odds - (1 - odds) * (risk + 1.5)));
+      // A loss costs the force and any remaining attack. Strict comparison
+      // keeps the original iteration order on ties, without sorting a list.
+      final risk = force == null
+          ? 0
+          : force.kind == 'boat'
+          ? 2 + (force.horse ? 1 : 0) + (force.weapon ? 2 : 0)
+          : 1 + (force.weaponFrom != null ? 2 : 0);
+      final score = value * odds - (1 - odds) * (risk + (canFollow ? 0.7 : 0.0));
+      if (score > bestScore) {
+        bestScore = score;
+        best = Action('plan', p, target: target, force: force);
+      }
     }
   }
-  final threshold = s.settings.chance == 'high' ? 0.55 : 0.5;
-  sortStable<_Candidate>(candidates, (a, b) => cmpNum(b.value, a.value));
-  final best = candidates.where((c) => c.odds >= threshold && c.value > 0.4).firstOrNull;
-  if (best != null) return Action('plan', p, target: best.target, force: best.force);
+  if (best != null) return best;
   // Nothing worth attacking: maybe tuck the stockpile somewhere safer.
   final now = s.players[p].stockpile;
   if (!s.conquest.usedStockpileMove && now >= 0) {

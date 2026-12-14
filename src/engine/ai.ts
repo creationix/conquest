@@ -1,4 +1,4 @@
-// A straightforward computer lord: greedy, a little cautious, never cheats.
+// Reference policy for tv/lib/engine/ai.dart.
 // It reads the same state everyone sees and returns one action at a time.
 
 import {
@@ -13,12 +13,14 @@ import {
   defense,
   freeBerths,
   info,
+  isDoubled,
   needsStockpile,
   neighbors,
   previewAttack,
   recipes,
   territoriesOf,
   tryApply,
+  unitPoints,
   winOdds,
 } from './rules.ts';
 import { GOODS, type Action, type Force, type GameState, type Item, type Side, type Stock } from './types.ts';
@@ -89,7 +91,7 @@ export function chooseAction(s: GameState, p: number): Action | null {
           if (a.side === 'attacker') att += a.strength;
           if (a.side === 'defender') def += a.strength;
         }
-        const threshold = s.settings.chance === 'high' ? 0.55 : 0.5;
+        const threshold = s.settings.chance === 'high' ? 0.2 : 0.5;
         return winOdds(s, att, def) >= threshold ? { type: 'attack', player: p } : { type: 'cancel', player: p };
       }
       if (s.conquest.attacksLeft <= 0) return { type: 'done', player: p };
@@ -146,11 +148,11 @@ function develop(s: GameState, p: number): Action | null {
     const r = cheapest(s, stock, 'city');
     let best = -1;
     let score = -Infinity;
+    const yieldGain = (id: number) => s.territories[id].site === 'horses' || isDoubled(s, id) ? 0 : siteValue(s, id);
     for (const t of mine) {
       if (!canPlace(s, p, 'city', t)) continue;
-      // Cities double nearby production and are prizes: keep them safe.
-      let v = siteValue(s, t);
-      for (const n of neighbors(s, t)) if (s.territories[n].owner === p) v += siteValue(s, n) * 0.8;
+      let v = yieldGain(t);
+      for (const n of neighbors(s, t)) if (s.territories[n].owner === p) v += yieldGain(n);
       v -= Math.max(0, threat(s, p, t) + 2) * 0.6;
       if (v > score) {
         score = v;
@@ -159,20 +161,24 @@ function develop(s: GameState, p: number): Action | null {
     }
     if (best >= 0 && r) return { type: 'build', player: p, item: 'city', territory: best, pay: r.pay };
   }
-  // Save gold for a city if we are close to affording one.
-  const cityGold = stock.gold >= 2 && stock.gold < 4 && cityCount(s, p) < s.settings.citiesToWin;
   if (items.includes('weapon')) {
     const r = cheapest(s, stock, 'weapon');
-    if (r && !(r.pay === 'gold' && cityGold && territoriesOf(s, p).length > 3)) {
+    const cities = cityCount(s, p);
+    const save = stock.gold < 4 && cities < s.settings.citiesToWin &&
+      (cities + 1 === s.settings.citiesToWin || (s.settings.chance === 'high' && mine.length > 3));
+    if (r && !(r.pay === 'gold' && save)) {
       let best = -1;
       let score = -Infinity;
       for (const t of mine) {
         if (!canPlace(s, p, 'weapon', t)) continue;
         let v = threat(s, p, t) + (s.territories[t].city ? 3 : 0) + (s.players[p].stockpile === t ? 4 : 0);
-        // Also value weapons that border juicy enemy land.
+        // Prefer borders where the bonus actually changes the odds.
         for (const n of neighbors(s, t)) {
           const o = s.territories[n].owner;
-          if (o !== p) v += (siteValue(s, n) + (s.territories[n].city ? 3 : 0)) * 0.3;
+          if (o === p) continue;
+          const a = bearing(s, p, n), d = defense(s, n);
+          const gain = winOdds(s, a + 3, d) - winOdds(s, a, d);
+          v += (gain + 0.15) * (3 + siteValue(s, n) + (s.territories[n].city ? 6 : 0));
         }
         if (v > score) {
           score = v;
@@ -197,13 +203,6 @@ function ship(s: GameState, p: number): Action | null {
     return { type: 'ship', player: p, move: { kind: 'stockpile', to: best } };
   }
   return null;
-}
-
-interface Candidate {
-  target: number;
-  force: Force | null;
-  odds: number;
-  value: number;
 }
 
 function forcesFor(s: GameState, p: number, target: number): (Force | null)[] {
@@ -244,37 +243,60 @@ function triedThisPhase(s: GameState, p: number): Set<number> {
   return tried;
 }
 
+// Best improvement to a second attack from gaining this neighbor.
+function followUp(s: GameState, p: number, target: number, tried: Set<number>): number {
+  const t = s.territories[target], swing = 1 + unitPoints(t);
+  let best = 0;
+  for (const n of neighbors(s, target)) {
+    const next = s.territories[n];
+    if (next.owner === p || tried.has(n)) continue;
+    const a = bearing(s, p, n), d = defense(s, n);
+    const gain = winOdds(s, a + swing, next.owner === t.owner ? d - swing : d) - winOdds(s, a, d);
+    best = Math.max(best, gain * (2 + siteValue(s, n) + (next.city ? 9 : 0)));
+  }
+  return best;
+}
+
 function conquer(s: GameState, p: number): Action | null {
   const T = s.territories;
-  const candidates: Candidate[] = [];
+  let best: Action | null = null;
+  let bestScore = 0.4;
+  const threshold = s.settings.chance === 'high' ? 0.2 : 0.25;
+  const canFollow = s.conquest.attacksLeft > 1;
   const lead = leader(s);
   // Never ask the same neighbors about the same land twice in one turn.
   const tried = triedThisPhase(s, p);
   T.forEach((t, target) => {
     if (t.owner === p || tried.has(target)) return;
+    const touching = neighbors(s, target).some((n) => T[n].owner === p);
+    if (!touching && s.settings.level < 3) return;
+    let follow: number | undefined;
     for (const force of forcesFor(s, p, target)) {
-      const touching = neighbors(s, target).some((n) => T[n].owner === p);
       if (!touching && force?.kind !== 'boat') continue;
       const pv = previewAttack(s, p, target, force);
       if (!pv.possible) continue;
-      // Assume undecided third parties split evenly.
-      const odds = pv.allies.length ? (pv.best + pv.worst) / 2 : winOdds(s, pv.attack, pv.defense);
-      let value = 1 + siteValue(s, target) * 1.5 + (t.city ? 6 : 0) + (t.weapon ? 2 : 0) + (t.horse ? 1 : 0) + t.boats.length;
+      const alone = winOdds(s, pv.attack, pv.defense);
+      const odds = pv.allies.length ? (2 * alone + pv.best + pv.worst) / 4 : alone;
+      if (odds < threshold) continue;
+      let value = 1 + siteValue(s, target) * 1.5 + (t.city ? 14 : 0) + (t.weapon ? 2 : 0) + (t.horse ? 1 : 0) + t.boats.length;
       if (t.owner >= 0 && s.players[t.owner].stockpile === target) {
         const st = s.players[t.owner].stock;
         value += GOODS.reduce((n, g) => n + st[g], 0) * 1.2 + 2;
       }
       if (t.owner === lead) value += 1.5;
+      if (canFollow) value += follow ??= followUp(s, p, target, tried);
       if (t.owner < 0) value -= 0.5;
-      // Risking units costs something if we lose.
-      const risk = force ? (force.kind === 'boat' ? 2 : 1) + ('weaponFrom' in force && force.weaponFrom !== undefined ? 2 : 0) : 0;
-      candidates.push({ target, force, odds, value: value * odds - (1 - odds) * (risk + 1.5) });
+      const risk = !force ? 0 : force.kind === 'boat'
+        ? 2 + (force.horse ? 1 : 0) + (force.weapon ? 2 : 0)
+        : 1 + (force.kind === 'horse' && force.weaponFrom !== undefined ? 2 : 0);
+      const score = value * odds - (1 - odds) * (risk + (canFollow ? 0.7 : 0));
+      if (score > bestScore) {
+        bestScore = score;
+        best = { type: 'plan', player: p, target, force };
+      }
     }
   });
-  const threshold = s.settings.chance === 'high' ? 0.55 : 0.5;
-  candidates.sort((a, b) => b.value - a.value);
-  const best = candidates.find((c) => c.odds >= threshold && c.value > 0.4);
-  if (best) return { type: 'plan', player: p, target: best.target, force: best.force };
+  if (best) return best;
   // Nothing worth attacking: maybe tuck the stockpile somewhere safer.
   const now = s.players[p].stockpile;
   if (!s.conquest.usedStockpileMove && now >= 0) {

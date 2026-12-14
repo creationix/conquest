@@ -63,7 +63,8 @@ class Table {
         final device = holder == null ? null : games[holder];
         if (device == null || !hostGame.room!.devices.any((d) => d.id == holder && d.online)) continue;
         final a = chooseAction(g, seat);
-        if (a != null) device.request(Intent.action(a));
+        if (a == null) continue; // The attacker may be waiting for another device to take a side.
+        device.request(Intent.action(a));
         break;
       }
       run(1500);
