@@ -64,6 +64,7 @@ Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, in
     final key = switch (action.type) {
       'build' => 'build-${action.item}',
       'ship' => 'ship-${action.move!.kind}',
+      'respond' => action.accept == true ? 'accepted' : 'declined',
       _ => action.type,
     };
     counts[key] = (counts[key] ?? 0) + 1;
@@ -91,6 +92,11 @@ Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, in
         : testing(s.winner)
         ? 'candidate'
         : 'reference',
+    if (!won)
+      'survivors': [
+        for (final p in s.players)
+          if (p.alive) {'seat': p.id, 'lands': territoriesOf(s, p.id).length, 'cities': cityCount(s, p.id), 'stock': p.stock.toJson()},
+      ],
     'years': math.min(s.year, years),
     'steps': steps,
     'actions': counts,

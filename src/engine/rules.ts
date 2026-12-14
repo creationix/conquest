@@ -661,6 +661,36 @@ function planAttack(s: GameState, p: number, target: number, force: Force | null
   s.conquest.plan = plan;
 }
 
+// Apply just the board changes of a successful capture, also used on scratch boards by the AI.
+export function occupy(s: GameState, p: number, target: number, force: Force | null): void {
+  const T = s.territories, t = T[target];
+  t.owner = p;
+  if (force) {
+    if (force.kind === 'weapon') {
+      T[force.from].weapon = false;
+      t.weapon = true;
+    } else if (force.kind === 'horse') {
+      T[force.from].horse = false;
+      t.horse = true;
+      if (force.weaponFrom !== undefined) {
+        T[force.weaponFrom].weapon = false;
+        t.weapon = true;
+      }
+    } else {
+      T[force.from].boats.splice(T[force.from].boats.indexOf(force.sea), 1);
+      t.boats.push(force.sea);
+      if (force.horse) {
+        T[force.from].horse = false;
+        t.horse = true;
+      }
+      if (force.weapon) {
+        T[force.from].weapon = false;
+        t.weapon = true;
+      }
+    }
+  }
+}
+
 function resolveAttack(s: GameState, p: number) {
   const plan = s.conquest.plan;
   if (!plan) return fail('Plan an attack first');
@@ -687,36 +717,11 @@ function resolveAttack(s: GameState, p: number) {
   const force = plan.force;
   let looted: Stock | undefined;
   if (won) {
-    const t = T[target];
     if (defender >= 0 && s.players[defender].stockpile === target) {
       looted = loot(s, defender, p);
       if (s.players[p].stockpile < 0) s.players[p].stockpile = target;
     }
-    t.owner = p;
-    if (force) {
-      if (force.kind === 'weapon') {
-        T[force.from].weapon = false;
-        t.weapon = true;
-      } else if (force.kind === 'horse') {
-        T[force.from].horse = false;
-        t.horse = true;
-        if (force.weaponFrom !== undefined) {
-          T[force.weaponFrom].weapon = false;
-          t.weapon = true;
-        }
-      } else {
-        T[force.from].boats.splice(T[force.from].boats.indexOf(force.sea), 1);
-        t.boats.push(force.sea);
-        if (force.horse) {
-          T[force.from].horse = false;
-          t.horse = true;
-        }
-        if (force.weapon) {
-          T[force.from].weapon = false;
-          t.weapon = true;
-        }
-      }
-    }
+    occupy(s, p, target, force);
   } else if (force) {
     // Repulsed: everything brought into the attack is lost.
     if (force.kind === 'weapon') T[force.from].weapon = false;

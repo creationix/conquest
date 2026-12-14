@@ -8,7 +8,14 @@ trap 'rm -f "$dir/reference.dart" "$dir/run.dart"; rmdir "$dir"' EXIT
 sed "s|^import '\([a-z_]*\.dart\)';|import 'package:conquest_tv/engine/\1';|" > "$dir/reference.dart"
 cat > "$dir/run.dart" <<'DART'
 import '../../tool/campaigns.dart' as arena;
+import '../../tool/trade_audit.dart';
 import 'reference.dart' as old;
-Future<void> main(List<String> args) => arena.runCampaigns(args, reference: old.chooseAction);
+Future<void> main(List<String> args) async {
+  if (args.length == 1 && args.single.startsWith('--trades=')) {
+    auditTrades(old.chooseAction, int.parse(args.single.substring(9)));
+  } else {
+    await arena.runCampaigns(args, reference: old.chooseAction);
+  }
+}
 DART
 dart "$dir/run.dart" "$@"

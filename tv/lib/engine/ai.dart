@@ -54,7 +54,12 @@ Action? chooseAction(GameState s, int p) {
     case 'trade':
       final offer = s.trade.offers.where((o) => o.to == p).firstOrNull;
       if (offer != null) {
-        return Action('respond', p, offer: offer.id, accept: canPay(s.players[offer.from].stock, offer.give) && _judgeTrade(s, p, offer.give, offer.get));
+        return Action(
+          'respond',
+          p,
+          offer: offer.id,
+          accept: canPay(s.players[offer.from].stock, offer.give) && _tradeGain(s, s.players[p].stock, offer.give, offer.get) > 0,
+        );
       }
       return _proposeTrade(s, p) ?? Action('ready', p, ready: true);
     case 'shipment':
@@ -90,7 +95,12 @@ Action _pick(GameState s, int p) {
     final ns = map.territories[id].neighbors;
     final mine = ns.where((n) => s.territories[n].owner == p).length;
     final enemy = ns.where((n) => s.territories[n].owner >= 0 && s.territories[n].owner != p).length;
-    final v = _valueOf(s, id) * 2 + mine * 1.4 - enemy * 0.3 + ns.length * 0.15 + ((id * 7919 + s.version) % 13) / 40;
+    // In a duel every contested border denies the same rival. With
+    // more lords favor a compact realm with access to nearby resources.
+    final position = s.players.length == 2
+        ? mine * 1.5 + enemy * 0.5 + ns.length * 0.35
+        : (s.territories[id].site == 'gold' ? 3 : 0) + mine * 2.3 - enemy * 0.6 + ns.length * 0.25 + ns.fold<double>(0, (v, n) => v + _valueOf(s, n) * 0.28);
+    final v = _valueOf(s, id) * 2 + position + ((id * 7919 + s.version) % 13) / 40;
     if (v > score) {
       score = v;
       best = id;
@@ -136,7 +146,19 @@ Action? _develop(GameState s, int p) {
       for (final n in neighbors(s, t)) {
         if (s.territories[n].owner == p) v += yieldGain(n);
       }
+      // A new city adds two points to every bordering contest. Look for
+      // openings before both sides fill the frontier and lock in a tie.
       v -= math.max(0, _threat(s, p, t) + 2) * 0.6;
+
+      if (s.settings.chance == 'low') {
+        for (final n in neighbors(s, t)) {
+          if (s.territories[n].owner == p) continue;
+          final a = bearing(s, p, n), d = defense(s, n);
+          final pair = a + 2 < d && a + 4 >= d && _cities(stock) >= 2 && neighbors(s, n).any((x) => x != t && canPlace(s, p, 'city', x));
+          final gain = pair ? 1.0 : winOdds(s, a + 2, d) - winOdds(s, a, d);
+          v += gain * (8 + _valueOf(s, n) + (s.territories[n].city ? 8 : 0));
+        }
+      }
       if (v > score) {
         score = v;
         best = t;
@@ -195,6 +217,7 @@ List<Force?> _forcesFor(GameState s, int p, int target) {
   bool own(int t) => T[t].owner == p;
   for (final via in neighbors(s, target)) {
     if (!own(via)) continue;
+    if (s.conquest.attacksLeft > 1 && T[via].weapon && !T[target].weapon) out.add(Force('weapon', via));
     for (final from in neighbors(s, via)) {
       if (from == target || !own(from) || !T[from].horse || adjacent(s, from, target)) continue;
       out.add(Force('horse', from, via: via, weaponFrom: T[from].weapon ? from : (T[via].weapon ? via : null)));
@@ -228,21 +251,31 @@ Set<int> _triedThisPhase(GameState s, int p) {
   return tried;
 }
 
-/// Estimate the best second attack unlocked by a capture. The captured
-/// land starts supporting us and stops supporting its old owner. Ignore
-/// reinforcements and third parties in this estimate. Never stack two bonuses.
-double _followUp(GameState s, int p, int target, Set<int> tried) {
-  final t = s.territories[target];
-  final swing = 1 + unitPoints(t);
+// Resolve the first capture on a private board. Evaluate the second
+// move with the actual new routes, including transported units.
+double _followUp(GameState s, int p, int target, Force? force, Set<int> tried) {
+  final after = s.copy();
+  after.conquest.attacksLeft--;
+  occupy(after, p, target, force);
   var best = 0.0;
-  for (final n in neighbors(s, target)) {
-    final next = s.territories[n];
+  for (final n in neighbors(after, target)) {
+    final next = after.territories[n];
     if (next.owner == p || tried.contains(n)) continue;
-    final a = bearing(s, p, n), d = defense(s, n);
-    final gain = winOdds(s, a + swing, next.owner == t.owner ? d - swing : d) - winOdds(s, a, d);
-    best = math.max(best, gain * (2 + _valueOf(s, n) + (next.city ? 9 : 0)));
+    final previous = winOdds(s, bearing(s, p, n), defense(s, n));
+    if (previous == 1) continue;
+    final d = defense(after, n);
+    var odds = 0.0;
+    for (final f in _forcesFor(after, p, n)) {
+      odds = math.max(odds, winOdds(after, attackStrength(after, p, n, f), d));
+      if (odds == 1) break;
+    }
+    final loot = next.owner >= 0 && after.players[next.owner].stockpile == n ? math.min(10, after.players[next.owner].stock.total) : 0;
+    best = math.max(best, (odds - previous) * (2 + 1.5 * _valueOf(s, n) + (next.city ? 13 : 0) + loot));
   }
-  return best;
+  // Discount an exposed foothold that could immediately change hands.
+  final danger = _threat(after, p, target);
+  final t = after.territories[target];
+  return best - (danger >= 0 ? 0.4 : 0.0) * (1 + _valueOf(s, target) + (t.city ? 6 : 0));
 }
 
 Action? _conquer(GameState s, int p) {
@@ -260,21 +293,36 @@ Action? _conquer(GameState s, int p) {
     if (t.owner == p || tried.contains(target)) continue;
     final touching = neighbors(s, target).any((n) => T[n].owner == p);
     if (!touching && s.settings.level < 3) continue;
-    double? follow;
+
     for (final force in _forcesFor(s, p, target)) {
       if (!touching && force?.kind != 'boat') continue;
       final pv = previewAttack(s, p, target, force);
       if (!pv.possible) continue;
-      // Prefer attacks that work without help. Still consider a favorable alliance.
+      // Forecast computer votes only in close threshold contests.
+      // A human can still choose either side when asked.
       final alone = winOdds(s, pv.attack, pv.defense);
-      final odds = pv.allies.isEmpty ? alone : (2 * alone + pv.best + pv.worst) / 4;
+      var odds = alone;
+      if (s.settings.chance == 'high') {
+        odds = (2 * alone + pv.best + pv.worst) / 4;
+      } else if (pv.best != pv.worst) {
+        var attack = pv.attack, def = pv.defense;
+        for (final ally in pv.allies) {
+          if (!s.players[ally.player].ai) continue;
+          final side = _allySide(s, ally.player, target, t.owner);
+          if (side == 'attacker') attack += ally.strength;
+          if (side == 'defender') def += ally.strength;
+        }
+        odds = (3 * winOdds(s, attack, def) + alone) / 4;
+      }
       if (odds < threshold) continue;
-      var value = 1 + _valueOf(s, target) * 1.5 + (t.city ? 14 : 0) + (t.weapon ? 2 : 0) + (t.horse ? 1 : 0) + t.boats.length;
+      var value = 1 + _valueOf(s, target) * 2.5 + (t.city ? 14 : 0) + (t.weapon ? 7 : 0) + (t.horse ? 3 : 0) + t.boats.length;
       if (t.owner >= 0 && s.players[t.owner].stockpile == target) {
         value += s.players[t.owner].stock.total * 1.2 + 2;
       }
       if (t.owner == lead) value += 1.5;
-      if (canFollow) value += follow ??= _followUp(s, p, target, tried);
+      if (canFollow) value += _followUp(s, p, target, force, tried);
+      // High chance favors collecting reliable gains over repeated long shots.
+      if (s.settings.chance == 'high') value += 5;
       if (t.owner < 0) value -= 0.5;
       // A loss costs the force and any remaining attack. Strict comparison
       // keeps the original iteration order on ties, without sorting a list.
@@ -333,45 +381,66 @@ String _allySide(GameState s, int p, int target, int defender) {
   return 'neutral';
 }
 
-double _stockValue(Stock st, Stock need) => goods.fold<double>(0, (n, g) => n + st[g] * (g == 'gold' ? 1.4 : 1) * (need[g] > 0 ? 1.3 : 1));
+// Value real build options, including the alternative gold recipes.
+// Losing a city to gain a handful of duplicate goods is a poor exchange.
+int _cities(Stock st) {
+  final bundles = goods.map((g) => st[g]).reduce(math.min);
+  return bundles + (st.gold - bundles) ~/ 4;
+}
 
-/// At most once per trading phase, offer a trade that helps toward a city:
-/// two of something we have plenty of for one of something we lack, to the
-/// lord who has the most of it to spare.
+int _tradeGain(GameState s, Stock stock, Stock receive, Stock pay) {
+  if (!canPay(stock, pay)) return -1;
+  final after = stock.copy();
+  for (final g in goods) {
+    after[g] += receive[g] - pay[g];
+  }
+  final cities = _cities(after) - _cities(stock);
+  if (cities < 0) return -1;
+  int value(Stock st) =>
+      st.total * 3 +
+      st.gold * 2 +
+      goods.where((g) => st[g] > 0).length * 3 +
+      (st.iron > 0 && st.coal > 0 ? 4 : 0) +
+      (s.settings.level >= 3 && st.timber >= 3 ? 3 : 0);
+  return value(after) - value(stock) + cities * 10;
+}
+
 Action? _proposeTrade(GameState s, int p) {
   if (s.settings.level < 2) return null;
-  // One offer per trading phase: look back to the start of this phase.
+  // One proposal per sender. Don't make people dismiss a queue of offers,
+  // reopen their finished turn or tie up goods already promised elsewhere.
+  final contacted = <int>{};
   for (var i = s.log.length - 1; i >= 0; i--) {
     final e = s.log[i].event;
     if (e.kind == 'phase') break;
-    if (e.kind == 'offer' && e['from'] == p) return null;
+    if (e.kind != 'offer') continue;
+    if (e['from'] == p) return null;
+    if (s.players[e.i('from')].ai) contacted.add(e.i('to'));
   }
   final me = s.players[p].stock;
-  final lacking = goods.where((g) => me[g] == 0).toList();
-  final spare = goods.where((g) => me[g] >= (g == 'gold' ? 5 : 3)).toList();
-  sortStable<String>(spare, (a, b) => me[b] - me[a]);
-  if (lacking.isEmpty || spare.isEmpty) return null;
-  for (final want in lacking) {
-    final partners = s.players.where((q) => q.alive && q.id != p && q.stock[want] >= 2).toList();
-    sortStable<Player>(partners, (a, b) => b.stock[want] - a.stock[want]);
-    final partner = partners.firstOrNull;
-    final give = spare.where((g) => g != want).firstOrNull;
-    if (partner == null || give == null) continue;
-    final g = Stock();
-    final w = Stock();
-    g[give] = 2;
-    w[want] = 1;
-    return Action('offer', p, to: [partner.id], give: g, get: w);
+  Action? best;
+  var score = 0;
+  for (final q in s.players) {
+    if (!q.alive || q.id == p || (!q.ai && (contacted.contains(q.id) || s.trade.ready.contains(q.id)))) continue;
+    if (s.trade.offers.any((o) => o.from == q.id || o.to == q.id)) continue;
+    for (final want in goods) {
+      if (q.stock[want] < 2) continue;
+      for (final give in goods) {
+        if (give == want || me[give] < 2) continue;
+        final payment = Stock()..[give] = 1;
+        final request = Stock()..[want] = 1;
+        final mine = _tradeGain(s, me, request, payment);
+        final theirs = _tradeGain(s, q.stock, payment, request);
+        if (mine <= 0 || theirs <= 0) continue;
+        final rank = 2 * mine + theirs + (q.ai ? 0 : 12);
+        if (rank > score) {
+          score = rank;
+          best = Action('offer', p, to: [q.id], give: payment, get: request);
+        }
+      }
+    }
   }
-  return null;
-}
-
-bool _judgeTrade(GameState s, int p, Stock give, Stock get) {
-  final me = s.players[p].stock;
-  if (!canPay(me, get)) return false;
-  // Value what we lack (towards a city: one of each) a bit higher.
-  final need = Stock(me.gold < 1 ? 1 : 0, me.iron < 1 ? 1 : 0, me.coal < 1 ? 1 : 0, me.timber < 1 ? 1 : 0);
-  return _stockValue(give, need) >= _stockValue(get, need) * 1.1;
+  return best;
 }
 
 /// How long a computer lord waits before its move, so people can follow along.

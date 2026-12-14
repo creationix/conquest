@@ -20,18 +20,19 @@ import {
   recipes,
   territoriesOf,
   tryApply,
-  unitPoints,
+  occupy,
+  attackStrength,
   winOdds,
 } from './rules.ts';
-import { GOODS, type Action, type Force, type GameState, type Item, type Side, type Stock } from './types.ts';
+import { GOODS, type Action, type Force, type GameState, type Item, type Side, type Site, type Stock } from './types.ts';
 
-const SITE_VALUE: Record<string, number> = { gold: 3.2, iron: 2, coal: 2, timber: 1.6, horses: 2.2 };
+const SITE_VALUE: Record<Site, number> = { gold: 3.2, iron: 2, coal: 2, timber: 1.6, horses: 2.2 };
 
 function siteValue(s: GameState, t: number): number {
   const site = s.territories[t].site;
   if (!site) return 0;
-  if (s.settings.level === 1 && site !== 'gold' && site !== 'horses') return 0;
-  return SITE_VALUE[site] ?? 0;
+  if (s.settings.level === 1 && !['gold', 'horses'].includes(site)) return 0;
+  return SITE_VALUE[site];
 }
 
 /** How threatened a territory of `p` is: strongest enemy bearing minus its defense. */
@@ -49,7 +50,7 @@ function leader(s: GameState): number {
   let score = -1;
   for (const q of s.players) {
     if (!q.alive) continue;
-    const v = cityCount(s, q.id) * 10 + territoriesOf(s, q.id).length;
+    const v = standing(s, q.id);
     if (v > score) {
       score = v;
       best = q.id;
@@ -71,7 +72,7 @@ export function chooseAction(s: GameState, p: number): Action | null {
       return tryIt(develop(s, p)) ?? { type: 'done', player: p };
     case 'trade': {
       const offer = s.trade.offers.find((o) => o.to === p);
-      if (offer) return { type: 'respond', player: p, offer: offer.id, accept: canPay(s.players[offer.from].stock, offer.give) && judgeTrade(s, p, offer.give, offer.get) };
+      if (offer) return { type: 'respond', player: p, offer: offer.id, accept: canPay(s.players[offer.from].stock, offer.give) && tradeGain(s, s.players[p].stock, offer.give, offer.get) > 0 };
       const proposal = proposeTrade(s, p);
       if (proposal) return proposal;
       return { type: 'ready', player: p, ready: true };
@@ -110,7 +111,11 @@ function pick(s: GameState, p: number): Action {
     const ns = map.territories[id].neighbors;
     const mine = ns.filter((n) => s.territories[n].owner === p).length;
     const enemy = ns.filter((n) => s.territories[n].owner >= 0 && s.territories[n].owner !== p).length;
-    const v = siteValue(s, id) * 2 + mine * 1.4 - enemy * 0.3 + ns.length * 0.15 + ((id * 7919 + s.version) % 13) / 40;
+    const position = s.players.length === 2
+      ? mine * 1.5 + enemy * 0.5 + ns.length * 0.35
+      : (t.site === 'gold' ? 3 : 0) + mine * 2.3 - enemy * 0.6 + ns.length * 0.25 +
+        ns.reduce((v, n) => v + siteValue(s, n) * 0.28, 0);
+    const v = siteValue(s, id) * 2 + position + ((id * 7919 + s.version) % 13) / 40;
     if (v > score) {
       score = v;
       best = id;
@@ -154,6 +159,15 @@ function develop(s: GameState, p: number): Action | null {
       let v = yieldGain(t);
       for (const n of neighbors(s, t)) if (s.territories[n].owner === p) v += yieldGain(n);
       v -= Math.max(0, threat(s, p, t) + 2) * 0.6;
+      if (s.settings.chance === 'low') {
+        for (const n of neighbors(s, t)) {
+          if (s.territories[n].owner === p) continue;
+          const a = bearing(s, p, n), d = defense(s, n);
+          const pair = a + 2 < d && a + 4 >= d && cityBundles(stock) >= 2 && neighbors(s, n).some(x => x !== t && canPlace(s, p, 'city', x));
+          const gain = pair ? 1 : winOdds(s, a + 2, d) - winOdds(s, a, d);
+          v += gain * (8 + siteValue(s, n) + (s.territories[n].city ? 8 : 0));
+        }
+      }
       if (v > score) {
         score = v;
         best = t;
@@ -211,6 +225,7 @@ function forcesFor(s: GameState, p: number, target: number): (Force | null)[] {
   const own = (t: number) => T[t].owner === p;
   for (const via of neighbors(s, target)) {
     if (!own(via)) continue;
+    if (s.conquest.attacksLeft > 1 && T[via].weapon && !T[target].weapon) out.push({kind: 'weapon', from: via});
     for (const from of neighbors(s, via)) {
       if (from === target || !own(from) || !T[from].horse || adjacent(s, from, target)) continue;
       out.push({ kind: 'horse', from, via, weaponFrom: T[from].weapon ? from : T[via].weapon ? via : undefined });
@@ -243,18 +258,29 @@ function triedThisPhase(s: GameState, p: number): Set<number> {
   return tried;
 }
 
-// Best improvement to a second attack from gaining this neighbor.
-function followUp(s: GameState, p: number, target: number, tried: Set<number>): number {
-  const t = s.territories[target], swing = 1 + unitPoints(t);
+// Evaluate newly reachable moves on the board after a successful capture.
+function followUp(s: GameState, p: number, target: number, force: Force | null, tried: Set<number>): number {
+  const after = { ...s, conquest: {...s.conquest, attacksLeft: s.conquest.attacksLeft - 1},
+    territories: s.territories.map(t => ({...t, boats: [...t.boats]})) };
+  occupy(after, p, target, force);
   let best = 0;
-  for (const n of neighbors(s, target)) {
-    const next = s.territories[n];
+  for (const n of neighbors(after, target)) {
+    const next = after.territories[n];
     if (next.owner === p || tried.has(n)) continue;
-    const a = bearing(s, p, n), d = defense(s, n);
-    const gain = winOdds(s, a + swing, next.owner === t.owner ? d - swing : d) - winOdds(s, a, d);
-    best = Math.max(best, gain * (2 + siteValue(s, n) + (next.city ? 9 : 0)));
+    const previous = winOdds(s, bearing(s, p, n), defense(s, n));
+    if (previous === 1) continue;
+    const d = defense(after, n);
+    let odds = 0;
+    for (const f of forcesFor(after, p, n)) {
+      odds = Math.max(odds, winOdds(after, attackStrength(after, p, n, f), d));
+      if (odds === 1) break;
+    }
+    const owner = after.players[next.owner];
+    const loot = owner?.stockpile === n ? Math.min(10, GOODS.reduce((sum,g) => sum + owner.stock[g], 0)) : 0;
+    best = Math.max(best, (odds - previous) * (2 + 1.5 * siteValue(s, n) + (next.city ? 13 : 0) + loot));
   }
-  return best;
+  const danger = threat(after, p, target);
+  return best - (danger >= 0 ? 0.4 : 0) * (1 + siteValue(s, target) + (after.territories[target].city ? 6 : 0));
 }
 
 function conquer(s: GameState, p: number): Action | null {
@@ -270,21 +296,33 @@ function conquer(s: GameState, p: number): Action | null {
     if (t.owner === p || tried.has(target)) return;
     const touching = neighbors(s, target).some((n) => T[n].owner === p);
     if (!touching && s.settings.level < 3) return;
-    let follow: number | undefined;
     for (const force of forcesFor(s, p, target)) {
       if (!touching && force?.kind !== 'boat') continue;
       const pv = previewAttack(s, p, target, force);
       if (!pv.possible) continue;
       const alone = winOdds(s, pv.attack, pv.defense);
-      const odds = pv.allies.length ? (2 * alone + pv.best + pv.worst) / 4 : alone;
+      let odds = alone;
+      if (s.settings.chance === 'high') {
+        odds = (2 * alone + pv.best + pv.worst) / 4;
+      } else if (pv.best !== pv.worst) {
+        let attack = pv.attack, def = pv.defense;
+        for (const ally of pv.allies) {
+          if (!s.players[ally.player].ai) continue;
+          const side = allySide(s, ally.player, target, t.owner);
+          if (side === 'attacker') attack += ally.strength;
+          if (side === 'defender') def += ally.strength;
+        }
+        odds = (3 * winOdds(s, attack, def) + alone) / 4;
+      }
       if (odds < threshold) continue;
-      let value = 1 + siteValue(s, target) * 1.5 + (t.city ? 14 : 0) + (t.weapon ? 2 : 0) + (t.horse ? 1 : 0) + t.boats.length;
+      let value = 1 + siteValue(s, target) * 2.5 + (t.city ? 14 : 0) + (t.weapon ? 7 : 0) + (t.horse ? 3 : 0) + t.boats.length;
       if (t.owner >= 0 && s.players[t.owner].stockpile === target) {
         const st = s.players[t.owner].stock;
         value += GOODS.reduce((n, g) => n + st[g], 0) * 1.2 + 2;
       }
       if (t.owner === lead) value += 1.5;
-      if (canFollow) value += follow ??= followUp(s, p, target, tried);
+      if (canFollow) value += followUp(s, p, target, force, tried);
+      if (s.settings.chance === 'high') value += 5;
       if (t.owner < 0) value -= 0.5;
       const risk = !force ? 0 : force.kind === 'boat'
         ? 2 + (force.horse ? 1 : 0) + (force.weapon ? 2 : 0)
@@ -337,47 +375,56 @@ function allySide(s: GameState, p: number, target: number, defender: number): Si
   return 'neutral';
 }
 
-function stockValue(st: Stock, need: Stock): number {
-  return GOODS.reduce((n, g) => n + st[g] * (g === 'gold' ? 1.4 : 1) * (need[g] > 0 ? 1.3 : 1), 0);
+function cityBundles(st: Stock): number {
+  const bundles = Math.min(...GOODS.map(g => st[g]));
+  return bundles + Math.floor((st.gold - bundles) / 4);
 }
 
-/**
- * At most once per trading phase, offer a trade that helps toward a city:
- * two of something we have plenty of for one of something we lack, to the
- * lord who has the most of it to spare.
- */
+function tradeGain(s: GameState, stock: Stock, receive: Stock, pay: Stock): number {
+  if (!canPay(stock, pay)) return -1;
+  const after = {...stock};
+  for (const g of GOODS) after[g] += receive[g] - pay[g];
+  const cities = cityBundles(after) - cityBundles(stock);
+  if (cities < 0) return -1;
+  const value = (st: Stock) => GOODS.reduce((n,g) => n + st[g], 0) * 3 + st.gold * 2 +
+    GOODS.filter(g => st[g] > 0).length * 3 + (st.iron > 0 && st.coal > 0 ? 4 : 0) +
+    (s.settings.level >= 3 && st.timber >= 3 ? 3 : 0);
+  return value(after) - value(stock) + cities * 10;
+}
+
 function proposeTrade(s: GameState, p: number): Action | null {
   if (s.settings.level < 2) return null;
-  // One offer per trading phase: look back to the start of this phase.
+  const contacted = new Set<number>();
   for (let i = s.log.length - 1; i >= 0; i--) {
     const e = s.log[i].event;
     if (e.kind === 'phase') break;
-    if (e.kind === 'offer' && e.from === p) return null;
+    if (e.kind !== 'offer') continue;
+    if (e.from === p) return null;
+    if (s.players[e.from].ai) contacted.add(e.to);
   }
   const me = s.players[p].stock;
-  const lacking = GOODS.filter((g) => me[g] === 0);
-  const spare = GOODS.filter((g) => me[g] >= (g === 'gold' ? 5 : 3)).sort((a, b) => me[b] - me[a]);
-  if (!lacking.length || !spare.length) return null;
-  for (const want of lacking) {
-    const partners = s.players
-      .filter((q) => q.alive && q.id !== p && q.stock[want] >= 2)
-      .sort((a, b) => b.stock[want] - a.stock[want]);
-    const partner = partners[0];
-    const give = spare.find((g) => g !== want);
-    if (!partner || !give) continue;
-    const g: Stock = { gold: 0, iron: 0, coal: 0, timber: 0 };
-    const w: Stock = { gold: 0, iron: 0, coal: 0, timber: 0 };
-    g[give] = 2;
-    w[want] = 1;
-    return { type: 'offer', player: p, to: partner.id, give: g, get: w };
+  let best: Action | null = null, score = 0;
+  for (const q of s.players) {
+    if (!q.alive || q.id === p || (!q.ai && (contacted.has(q.id) || s.trade.ready.includes(q.id)))) continue;
+    if (s.trade.offers.some(o => o.from === q.id || o.to === q.id)) continue;
+    for (const want of GOODS) {
+      if (q.stock[want] < 2) continue;
+      for (const give of GOODS) {
+        if (give === want || me[give] < 2) continue;
+        const payment = {gold: 0, iron: 0, coal: 0, timber: 0};
+        const request = {...payment};
+        payment[give] = 1;
+        request[want] = 1;
+        const mine = tradeGain(s, me, request, payment);
+        const theirs = tradeGain(s, q.stock, payment, request);
+        if (Math.min(mine, theirs) <= 0) continue;
+        const rank = 2 * mine + theirs + (q.ai ? 0 : 12);
+        if (rank > score) {
+          score = rank;
+          best = {type: 'offer', player: p, to: q.id, give: payment, get: request};
+        }
+      }
+    }
   }
-  return null;
-}
-
-function judgeTrade(s: GameState, p: number, give: Stock, get: Stock): boolean {
-  const me = s.players[p].stock;
-  if (!canPay(me, get)) return false;
-  // Value what we lack (towards a city: one of each) a bit higher.
-  const need: Stock = { gold: me.gold < 1 ? 1 : 0, iron: me.iron < 1 ? 1 : 0, coal: me.coal < 1 ? 1 : 0, timber: me.timber < 1 ? 1 : 0 };
-  return stockValue(give, need) >= stockValue(get, need) * 1.1;
+  return best;
 }

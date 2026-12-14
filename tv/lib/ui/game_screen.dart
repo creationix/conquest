@@ -1899,14 +1899,30 @@ class _GameScreenState extends State<GameScreen> {
       return _first;
     }
 
+    String preview(Stock receive, Stock pay) {
+      final after = me.stock.copy();
+      for (final g in goods) {
+        after[g] += receive[g] - pay[g];
+      }
+      final unlocked = <String>[];
+      for (final item in _itemLabel.keys) {
+        final costs = recipes(s.settings.level, item);
+        if (costs.any((r) => canPay(me.stock, r.cost)) || !costs.any((r) => canPay(after, r.cost))) continue;
+        if (territoriesOf(s, seat).any((t) => canPlace(s, seat, item, t))) unlocked.add(_itemLabel[item]!.toLowerCase());
+      }
+      return unlocked.isEmpty ? 'After this you would have ${stockText(after)}.' : 'After this you could build a ${unlocked.join(' or a ')}.';
+    }
+
     for (final o in incoming) {
+      final available = canPay(me.stock, o.get) && canPay(_player(o.from).stock, o.give);
       children.addAll([
         _offerCard(o.from, [
           TextSpan(
             text: _lordName(o.from),
             style: const TextStyle(fontWeight: FontWeight.w800, color: textColor),
           ),
-          TextSpan(text: ' gives ${stockText(o.give)} for ${stockText(o.get)}'),
+          TextSpan(text: ' gives ${stockText(o.give)} for ${stockText(o.get)}.\n'),
+          TextSpan(text: available ? preview(o.give, o.get) : 'The goods are no longer available.', style: tSmall),
         ]),
         Row(
           children: [
@@ -1915,7 +1931,7 @@ class _GameScreenState extends State<GameScreen> {
                 'Accept',
                 primary: true,
                 focusNode: first(),
-                onPressed: canPay(me.stock, o.get) ? () => _act(Action('respond', seat, offer: o.id, accept: true)) : null,
+                onPressed: available ? () => _act(Action('respond', seat, offer: o.id, accept: true)) : null,
               ),
             ),
             const SizedBox(width: 8),
@@ -1958,17 +1974,6 @@ class _GameScreenState extends State<GameScreen> {
         show: (v) => '$v of $max',
         onChanged: (v) => setState(() => stock[g] = v),
       );
-      // What you could build after this trade that you can't now.
-      final after = me.stock.copy();
-      for (final g in goods) {
-        after[g] += _get[g] - _give[g];
-      }
-      List<String> buildable(Stock st) => [
-        for (final it in const ['city', 'weapon', 'boat'])
-          if (recipes(s.settings.level, it).any((r) => canPay(st, r.cost))) _itemLabel[it]!.toLowerCase(),
-      ];
-      final now = buildable(me.stock);
-      final unlocked = buildable(after).where((x) => !now.contains(x)).toList();
       // Suggested swaps: the goods you lack for something, against goods you
       // have to spare that the partner could use.
       final suggestions = <(String, Stock, Stock, String)>[];
@@ -2027,8 +2032,7 @@ class _GameScreenState extends State<GameScreen> {
         _heading('${partner.name} gives'),
         for (final g in goods)
           if (partner.stock[g] > 0) ...[stepper(_get, g, partner.stock[g]), _gap(6)],
-        if (!empty)
-          _p(unlocked.isEmpty ? 'After this you would have ${stockText(after)}.' : 'After this you could build a ${unlocked.join(' or a ')}.', tSmall),
+        if (!empty) _p(preview(_get, _give), tSmall),
         _gap(4),
         TvButton(
           partnerLocal ? 'Make this trade' : 'Offer to ${partner.name}',

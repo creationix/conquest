@@ -369,9 +369,9 @@ test('computer lords answer offers and propose their own', () => {
   assert.equal(no.type === 'respond' && no.accept, false);
   const declined = apply(stingy, no);
   assert.equal(declined.log[declined.log.length - 1].event.kind, 'declined');
-  // Bot lacks iron and has plenty of coal: it proposes 2 coal for 1 iron to the human.
+  // Each player can complete a recipe with a one-for-one exchange.
   const proposal = chooseAction(s, 1)!;
-  assert.deepEqual(proposal, { type: 'offer', player: 1, to: 0, give: { ...emptyStock(), coal: 2 }, get: { ...emptyStock(), iron: 1 } });
+  assert.deepEqual(proposal, { type: 'offer', player: 1, to: 0, give: { ...emptyStock(), coal: 1 }, get: { ...emptyStock(), iron: 1 } });
   next = apply(s, proposal);
   // Only one offer per trading phase.
   assert.equal(chooseAction(next, 1)!.type, 'ready');

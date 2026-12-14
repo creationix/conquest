@@ -18,7 +18,79 @@ GameState line(List<int> owners) => GameState(
   conquest: ConquestState(2),
 );
 
+GameState market() {
+  final s = line([0, 0, 1, 1, 2, 2])..phase = 'trade';
+  s.players.add(Player(id: 2, name: 'Human', color: 2, ai: false));
+  s.order.add(2);
+  s.players[0].stock = Stock(1, 2, 0, 1);
+  s.players[1].stock = Stock(1, 0, 2, 1);
+  s.players[2].stock = Stock(1, 0, 2, 1);
+  return s;
+}
+
 void main() {
+  test('bring a unit on the first capture to make the second one possible', () {
+    final s = line([0, 1, 1]);
+    s.territories[0].weapon = true;
+    s.territories[2].city = true;
+    final plan = chooseAction(s, 0)!;
+    expect(plan.force?.kind, 'weapon');
+    expect(s.territories[0].weapon, isTrue);
+    expect(s.territories[1].owner, 1);
+    final next = apply(apply(s, plan), Action('attack', 0));
+    expect(chooseAction(next, 0)!.target, 2);
+  });
+
+  test('two affordable cities can open a contested frontier', () {
+    final s = line([0, 0, 1, 0, 0])..phase = 'development';
+    s.players[0]
+      ..stock = Stock(8)
+      ..stockpile = 0;
+    s.territories[0].site = 'gold';
+    s.territories[2]
+      ..city = true
+      ..weapon = true;
+    final first = apply(s, chooseAction(s, 0)!);
+    final second = apply(first, chooseAction(first, 0)!);
+    expect(second.territories[1].city && second.territories[3].city, isTrue);
+    expect(previewAttack(first, 0, 2, null).possible, isFalse);
+    expect(previewAttack(second, 0, 2, null).possible, isTrue);
+  });
+
+  test('a fair swap completes both cities and gives the person priority', () {
+    final s = market();
+    final offer = chooseAction(s, 0)!;
+    expect(offer.to, [2]);
+    expect(offer.give!.iron, 1);
+    expect(offer.get!.coal, 1);
+    final pending = apply(s, offer);
+    final next = apply(pending, Action('respond', 2, offer: pending.trade.offers.single.id, accept: true));
+    for (final seat in [0, 2]) {
+      expect(affordable(s, seat), isNot(contains('city')));
+      expect(affordable(next, seat), contains('city'));
+    }
+    expect(chooseAction(next, 0)!.type, 'ready');
+  });
+
+  test('do not reopen a finished human turn or repeat a declined offer', () {
+    final s = market();
+    s.trade.ready.add(2);
+    expect(chooseAction(s, 0)!.to, [1]);
+    s.trade.ready.clear();
+    final pending = apply(s, chooseAction(s, 0)!);
+    final next = apply(pending, Action('respond', 2, offer: pending.trade.offers.single.id, accept: false));
+    next.players[1].stock = Stock(1, 2, 0, 1);
+    expect(chooseAction(next, 1)!.type, 'ready');
+  });
+
+  test('do not trade away a complete city for duplicate goods', () {
+    final s = market();
+    s.players[0].stock = Stock(1, 1, 1, 1);
+    s.players[2].stock = Stock(0, 0, 6);
+    final pending = apply(s, Action('offer', 2, to: [0], give: Stock(0, 0, 6), get: Stock(1)));
+    expect(chooseAction(pending, 0)!.accept, false);
+  });
+
   test('take the approach to a city only when a second attack remains', () {
     final s = line([1, 0, 1, 1, 0]);
     s.territories[0].site = 'gold';

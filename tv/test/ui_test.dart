@@ -1,6 +1,7 @@
 // Drives the TV interface with remote keys (arrows, OK, Back) and renders
 // screenshots of each screen to test/screens/ (run with --update-goldens).
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random;
 
@@ -62,6 +63,21 @@ void focusIsSomewhere() {
 }
 
 Future<void> shot(String name) => expectLater(find.byType(WidgetsApp).first, matchesGoldenFile('screens/$name.png'));
+
+// Replay legal openings recorded with cc9eb15 so changes to AI strategy
+// don't change the positions used for pixel comparisons.
+final _openings = jsonDecode(File('test/ui_actions.json').readAsStringSync()) as Map<String, dynamic>;
+
+GameState _screenPosition(Settings settings, int players, bool Function(GameState) until) {
+  var s = createGame(settings, [for (var i = 0; i < players; i++) PlayerSetup(colors[i].name, i, true)]);
+  for (final move in _openings[settings.seed] as List) {
+    if (until(s)) break;
+    s = apply(s, Action.fromJson(move as Map<String, dynamic>));
+  }
+  expect(until(s), isTrue, reason: 'Opening did not reach the requested screen');
+  s.players[0].ai = false;
+  return s;
+}
 
 /// A game played by the computer until `until` holds, then handed to Red.
 GameState gameAt(Settings settings, int players, bool Function(GameState) until) {
@@ -139,7 +155,7 @@ void main() {
       seed: 'TVTEST',
       map: MapChoice(size: 'medium'),
     );
-    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'conquest' && currentPlayer(s) == 0);
+    final s = _screenPosition(settings, 3, (s) => s.year >= 2 && s.phase == 'conquest' && currentPlayer(s) == 0);
     final session = Session(s);
     addTearDown(session.close);
     await tester.pumpWidget(gameApp(session));
@@ -184,7 +200,7 @@ void main() {
       seed: 'TRADE1',
       map: MapChoice(size: 'small'),
     );
-    final session = Session(gameAt(settings, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0));
+    final session = Session(_screenPosition(settings, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0));
     await tester.pumpWidget(gameApp(session));
     await settle(tester, 600);
     // Down to the second button.
@@ -214,7 +230,7 @@ void main() {
       seed: 'TRADE1',
       map: MapChoice(size: 'small'),
     );
-    final dev = gameAt(settings, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0);
+    final dev = _screenPosition(settings, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0);
     var session = Session(dev);
     await tester.pumpWidget(gameApp(session));
     await settle(tester, 600);
@@ -245,7 +261,7 @@ void main() {
     expect(find.text('Build something'), findsOneWidget);
     session.close();
 
-    final trade = gameAt(settings, 4, (s) => s.year >= 2 && s.phase == 'trade');
+    final trade = _screenPosition(settings, 4, (s) => s.year >= 2 && s.phase == 'trade');
     session = Session(trade);
     await tester.pumpWidget(gameApp(session));
     await settle(tester, 600);
@@ -268,7 +284,7 @@ void main() {
       seed: 'SHIPKID',
       map: MapChoice(size: 'small'),
     );
-    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
+    final s = _screenPosition(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
     final session = Session(s);
     final before = s.players[0].stockpile;
     await tester.pumpWidget(gameApp(session));
@@ -298,7 +314,7 @@ void main() {
       seed: 'SHIPKID',
       map: MapChoice(size: 'small'),
     );
-    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
+    final s = _screenPosition(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
     final session = Session(s);
     final before = s.players[0].stockpile;
     await tester.pumpWidget(gameApp(session));
@@ -403,7 +419,7 @@ void main() {
       seed: 'HARVEST',
       map: MapChoice(size: 'small'),
     );
-    final s = gameAt(settings, 2, (s) => s.year >= 2 && s.phase == 'development');
+    final s = _screenPosition(settings, 2, (s) => s.year >= 2 && s.phase == 'development');
     s.players[1].ai = false;
     final session = Session(s);
     await tester.pumpWidget(gameApp(session));
@@ -445,7 +461,7 @@ void main() {
       seed: 'SHIPKID',
       map: MapChoice(size: 'small'),
     );
-    final s = gameAt(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
+    final s = _screenPosition(settings, 3, (s) => s.year >= 2 && s.phase == 'shipment' && currentPlayer(s) == 0 && territoriesOf(s, 0).length > 2);
     s.players[0].stockpile = -1; // captured
     s.players[0].stock = Stock(3, 1, 1, 2);
     final session = Session(s);

@@ -621,6 +621,36 @@ void _planAttack(GameState s, int p, int target, Force? force) {
   s.conquest.plan = AttackPlan(target, T[target].owner, force, matters ? [for (final a in pv.allies) Ally(a.player, a.strength)] : []);
 }
 
+// Apply just the board changes of a successful capture, also used on scratch boards by the AI.
+void occupy(GameState s, int p, int target, Force? force) {
+  final T = s.territories, t = T[target];
+  t.owner = p;
+  if (force != null) {
+    if (force.kind == 'weapon') {
+      T[force.from].weapon = false;
+      t.weapon = true;
+    } else if (force.kind == 'horse') {
+      T[force.from].horse = false;
+      t.horse = true;
+      if (force.weaponFrom != null) {
+        T[force.weaponFrom!].weapon = false;
+        t.weapon = true;
+      }
+    } else {
+      T[force.from].boats.remove(force.sea);
+      t.boats.add(force.sea!);
+      if (force.horse) {
+        T[force.from].horse = false;
+        t.horse = true;
+      }
+      if (force.weapon) {
+        T[force.from].weapon = false;
+        t.weapon = true;
+      }
+    }
+  }
+}
+
 void _resolveAttack(GameState s, int p) {
   final plan = s.conquest.plan;
   if (plan == null) fail('Plan an attack first');
@@ -647,36 +677,11 @@ void _resolveAttack(GameState s, int p) {
   final force = plan.force;
   Stock? looted;
   if (won) {
-    final t = T[target];
     if (defender >= 0 && s.players[defender].stockpile == target) {
       looted = _loot(s, defender, p);
       if (s.players[p].stockpile < 0) s.players[p].stockpile = target;
     }
-    t.owner = p;
-    if (force != null) {
-      if (force.kind == 'weapon') {
-        T[force.from].weapon = false;
-        t.weapon = true;
-      } else if (force.kind == 'horse') {
-        T[force.from].horse = false;
-        t.horse = true;
-        if (force.weaponFrom != null) {
-          T[force.weaponFrom!].weapon = false;
-          t.weapon = true;
-        }
-      } else {
-        T[force.from].boats.remove(force.sea);
-        t.boats.add(force.sea!);
-        if (force.horse) {
-          T[force.from].horse = false;
-          t.horse = true;
-        }
-        if (force.weapon) {
-          T[force.from].weapon = false;
-          t.weapon = true;
-        }
-      }
-    }
+    occupy(s, p, target, force);
   } else if (force != null) {
     // Repulsed: everything brought into the attack is lost.
     if (force.kind == 'weapon') {

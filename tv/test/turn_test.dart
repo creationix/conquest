@@ -4,7 +4,7 @@ import 'package:conquest_tv/ui/session.dart';
 import 'package:conquest_tv/ui/standings.dart';
 import 'package:conquest_tv/ui/store.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +18,22 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Store.init();
+  });
+
+  testWidgets('incoming deals show what a player could build', (tester) async {
+    tvScreen(tester);
+    final s = gameAt(Settings(level: 2, chance: 'low', selection: 'deal'), 3, (s) => s.phase == 'trade');
+    s.players[0].stock = Stock(1, 2, 1);
+    s.players[1].stock = Stock(0, 0, 0, 2);
+    final pending = apply(s, Action('offer', 1, to: [0], give: Stock(0, 0, 0, 1), get: Stock(0, 1)));
+    final session = Session(pending);
+    addTearDown(session.close);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester);
+    expect(find.textContaining('After this you could build a city.', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('Accept'));
+    await settle(tester);
+    expect(session.state.players[0].stock.timber, 1);
   });
 
   testWidgets('standings distinguish a tie from a winning lead', (tester) async {
