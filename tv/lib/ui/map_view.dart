@@ -997,7 +997,47 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
         setState(() => _ownFocus = f);
         _wake();
       },
-      child: InputMode.keyboard.value ? painter : InteractiveViewer(transformationController: _zoom, maxScale: 3, child: painter),
+      child: InputMode.keyboard.value
+          ? painter
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                InteractiveViewer(transformationController: _zoom, maxScale: 3, child: painter),
+                Positioned(
+                  right: 4,
+                  bottom: 4,
+                  // Transform updates rebuild only this control, never the board.
+                  child: ValueListenableBuilder<Matrix4>(
+                    valueListenable: _zoom,
+                    builder: (context, matrix, button) => matrix.getMaxScaleOnAxis() > 1.01 ? button! : const SizedBox.shrink(),
+                    child: Semantics(
+                      button: true,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _resetZoom,
+                          child: Container(
+                            alignment: Alignment.center,
+                            height: 44,
+                            width: 82,
+                            decoration: BoxDecoration(
+                              color: const Color(0xf0091d27),
+                              border: Border.all(color: const Color(0x80ffffff)),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              'Fit map',
+                              style: TextStyle(color: white, fontSize: 14, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

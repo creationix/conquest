@@ -101,6 +101,8 @@ void main() {
     });
     await tester.pumpWidget(framed(const ConquestApp()));
     await settle(tester);
+    await tester.runAsync(() => precacheImage(const AssetImage('assets/harbor.jpg'), tester.element(find.byType(TitleScreen))));
+    await settle(tester);
     await snap(tester, 'p1-title');
     await tester.tap(find.text('New game'));
     await settle(tester);
@@ -129,6 +131,11 @@ void main() {
     await done(tester, session);
     session = await show(tester, play(st, 4, (s) => s.phase == 'conquest' && currentPlayer(s) == 0 && s.year >= 2));
     await snap(tester, 'p6-conquest');
+    await tester.tap(find.text('End turn'));
+    await settle(tester);
+    await snap(tester, 'p6-end-turn');
+    await tester.tap(find.text('Keep playing'));
+    await settle(tester);
     await tester.tap(find.text('Menu'));
     await settle(tester);
     await tester.tap(find.text('How to play'));

@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' hide Action;
 
@@ -12,7 +13,7 @@ import 'net/net_game.dart';
 import 'net/relay.dart';
 import 'net/room.dart' show Room;
 import 'net/ws_relay.dart';
-import 'platform/platform.dart' show setIdle;
+import 'platform/platform.dart' show releaseLabel, setIdle;
 import 'ui/game_screen.dart';
 import 'ui/join_screen.dart';
 import 'ui/net_session.dart';
@@ -291,19 +292,28 @@ class _HomeState extends State<Home> {
             children: [
               ExcludeFocus(
                 excluding: _rules,
-                child: TitleScreen(
-                  games: Store.games(),
-                  onOpen: _open,
-                  onGames: () => setState(() => _screen = _Screen.games),
-                  onNew: _new,
-                  onRules: () => setState(() => _rules = true),
-                  onJoin: () => setState(() => _screen = _Screen.join),
-                  rulesFocus: _rulesButton,
-                  online: _liveCode,
-                  onlineNote: _rejoinNote,
-                  onRejoin: _rejoin,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: kReleaseMode ? 24 : 0),
+                  child: TitleScreen(
+                    games: Store.games(),
+                    onOpen: _open,
+                    onGames: () => setState(() => _screen = _Screen.games),
+                    onNew: _new,
+                    onRules: () => setState(() => _rules = true),
+                    onJoin: () => setState(() => _screen = _Screen.join),
+                    rulesFocus: _rulesButton,
+                    online: _liveCode,
+                    onlineNote: _rejoinNote,
+                    onRejoin: _rejoin,
+                  ),
                 ),
               ),
+              if (kReleaseMode)
+                Positioned(
+                  right: 18,
+                  bottom: 6,
+                  child: IgnorePointer(child: Text(releaseLabel, style: tSmall)),
+                ),
               if (_rules) RulesView(onClose: _closeRules),
             ],
           ),

@@ -50,6 +50,8 @@ void main() {
       await settle(tester);
     }
 
+    expect(find.text('How to play').hitTestable(), findsOneWidget);
+    expect(find.text('New game').hitTestable(), findsOneWidget);
     await tap('How to play');
     await tap('Close');
     await tap('New game');
@@ -59,6 +61,11 @@ void main() {
     expect(find.text('Person'), findsNWidgets(2));
     await tester.tap(find.text('›').at(1));
     await settle(tester);
+    // Both setup actions stay visible while editing the last setting.
+    await tester.ensureVisible(find.text('Sound'));
+    await settle(tester);
+    expect(find.text('Start the game').hitTestable(), findsOneWidget);
+    expect(find.text('Back').hitTestable(), findsOneWidget);
     await tap('Start the game');
     final board = find.byType(InteractiveViewer);
     final center = tester.getCenter(board);
@@ -73,6 +80,10 @@ void main() {
     await right.up();
     await settle(tester);
     expect(tester.widget<InteractiveViewer>(board).transformationController!.value.getMaxScaleOnAxis(), greaterThan(1));
+    await tester.tap(find.text('Fit map'));
+    await settle(tester);
+    expect(tester.widget<InteractiveViewer>(board).transformationController!.value.isIdentity(), isTrue);
+    expect(find.text('Fit map'), findsNothing);
     for (final size in [const Size(360, 640), const Size(780, 360), const Size(768, 1024), const Size(1024, 768)]) {
       tester.view.physicalSize = size;
       await settle(tester);

@@ -1,5 +1,5 @@
 name: conquest_tv
-description: "Conquest for Android TV: land, wealth and war, played with the remote."
+description: "Conquest, a turn-based strategy game for two to seven players."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.14.0
@@ -56,6 +56,7 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   assets:
+    - assets/harbor.jpg
     - assets/sounds/
   # Roboto ships with the app, so a Mac shows the same type as the TV (Apache 2.0, assets/fonts/Roboto_LICENSE.txt).
   fonts:

@@ -6,6 +6,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
         android:label="Conquest"
+        android:appCategory="game"
+        android:roundIcon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

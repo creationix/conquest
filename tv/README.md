@@ -59,7 +59,7 @@ dips under big moments.
 flutter test                                   # engine parity + remote-driven UI tests
 flutter test --update-goldens                  # also re-render test/screens/*.png
 node tool/parity.ts > test/parity_expected.json  # after changing ../src/engine
-flutter test tool/banner_test.dart --update-goldens  # re-render the TV banner
+flutter test tool/banner_test.dart                  # check the TV banner
 flutter test tool/audit_test.dart --update-goldens   # every screen to build/audit/, to check by eye
 dart run tool/sounds.dart                      # re-synthesize assets/sounds
 flutter build apk --release
@@ -67,3 +67,16 @@ flutter build apk --release
 
 `test/screens/` holds screenshots of each screen at 1080p, rendered by the UI
 tests while they drive the game with simulated remote keys.
+
+## Packaging
+
+Bump the version and build number in `pubspec.yaml`, then run
+`node tool/brand.cjs` with Sharp available (0.35.5 on macOS). This renders
+the app icons, Android adaptive layers and TV banner, launch images, and the
+native title-screen version label. Rebuild the web game before publishing.
+Keep the Android and Apple application IDs stable for in-place updates.
+The Android signing configuration is for local devices only.
+
+Tag the version commit with an annotated tag matching the pubspec version
+(for example `v1.1.0`). Push the branch and tag together to Revision.
+The browser title screen reads Revision's release metadata.

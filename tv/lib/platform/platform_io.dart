@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+export '../release.dart' show releaseLabel;
+
 /// The game server's rooms, shared by every address of the project.
 final roomUrl = Uri.parse('wss://conquest.creationix.com/_revision/room');
 
