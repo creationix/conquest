@@ -1,4 +1,23 @@
 {{flutter_js}}
 {{flutter_build_config}}
-// No service worker of Flutter's own: index.html registers revision's.
-_flutter.loader.load();
+// No Flutter service worker. index.html registers Revision's worker.
+// Use the app base URL, even for an installed app launched from a deep link.
+async function startConquest() {
+  try {
+    const response = await fetch(new URL('core.wasm', document.baseURI));
+    if (!response.ok) throw new Error('Encantis core HTTP ' + response.status);
+    const {instance} = await WebAssembly.instantiate(await response.arrayBuffer());
+    globalThis.conquestCore = instance.exports;
+    await _flutter.loader.load();
+  } catch (error) {
+    console.error(error);
+    const opening = document.getElementById('opening');
+    if (!opening) return;
+    const retry = document.createElement('button');
+    retry.textContent = 'Could not load Conquest. Try again';
+    retry.onclick = () => location.reload();
+    opening.replaceChildren(retry);
+    retry.focus();
+  }
+}
+startConquest();

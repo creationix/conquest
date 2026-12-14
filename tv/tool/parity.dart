@@ -1,6 +1,6 @@
 // Plays all-computer games with the Dart engine and prints the final states
 // as JSON, to compare with the web version's engine (see test/README).
-//   dart tool/parity.dart cases.json > dart.json
+//   dart run tool/parity.dart cases.json > dart.json
 
 import 'dart:convert';
 import 'dart:io';

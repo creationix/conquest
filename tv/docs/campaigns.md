@@ -4,7 +4,7 @@ Run large batches on ryze in a private copy under `~/work`. Keep the logs and tr
 
 ```sh
 # Exercise the current policy in every seat.
-dart tool/campaigns.dart --cases=2304 --jobs=12 > ../self.jsonl
+dart run tool/campaigns.dart --cases=2304 --jobs=12 > ../self.jsonl
 
 # In a Git checkout, export a trusted, compatible policy before comparing.
 git show bedc0c3:tv/lib/engine/ai.dart > ../reference.dart
@@ -60,6 +60,6 @@ The trade audit uses the candidate's self-play positions with the `market` seed 
 
 Across 3,312 sampled positions, the first policy proposed 704 offers, 235 unlocking a build and 129 unlocking a city. The new policy proposed 1,665 offers, 837 unlocking a build and 549 unlocking a city. This measures opportunities. It cannot predict human acceptance or enjoyment.
 
-## Future Encantis work
+## Deeper search
 
-Keep the rules authoritative in Dart. Start with a pure decision function equivalent to `chooseAction(GameState, int) → Action?`. A null result means wait for another actor. Avoid mutating the input or looking ahead at the RNG stream. Use traces to compare committed decisions with the Dart policy, then run the port in the harness to exercise waits and validate actions. Measure decision cost including data transfer before adding deeper search. The current follow-up estimate examines neighboring territories only and does not simulate whole turns.
+The [Encantis core](../../encantis/README.md) projects one capture and tests adjacent follow-ups. Whole-turn search remains future work.

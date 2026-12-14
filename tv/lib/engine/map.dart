@@ -4,6 +4,7 @@
 
 import 'dart:math' as math;
 
+import 'core_native.dart' if (dart.library.js_interop) 'core_web.dart' as core;
 import 'rng.dart';
 
 class MapData {
@@ -254,7 +255,7 @@ MapData generateMap(Rng rng, {int width = 36, int height = 24, int territories =
 
 /// Paint a two-cell-wide L-shaped land bridge between the closest cells of a and b.
 void _bridge(MapData map, List<bool> land, List<int> a, List<int> b) {
-  var best = 1 << 60;
+  var best = map.width + map.height; // Above every Manhattan distance, including on JS.
   var pa = a[0];
   var pb = b[0];
   for (final ca in a) {
@@ -345,26 +346,19 @@ MapData? _tryGenerate(Rng rng, int width, int height, int target, double landFra
   final seeds = <int>[];
   for (final cells in kept) {
     final n = math.max(1, jsRound(cells.length / avg));
-    // Farthest-point sampling gives evenly spread seeds.
-    final chosen = [rng.pick(cells)];
-    while (chosen.length < n) {
-      var best = -1;
-      var bestD = -1.0;
-      for (final c in cells) {
-        final (x, y) = cellXY(map, c);
-        var d = double.infinity;
-        for (final s in chosen) {
-          final (sx, sy) = cellXY(map, s);
-          d = math.min(d, (x - sx).abs() + (y - sy).abs() + rng.next() * 1.5);
-        }
-        if (d > bestD) {
-          bestD = d;
-          best = c;
-        }
-      }
-      chosen.add(best);
-    }
-    seeds.addAll(chosen);
+    // One Encantis call per connected component. The selected cells
+    // follow the input cells in the shared buffer.
+    final w = core.words;
+    final out = 32 + cells.length;
+    if (out + n > w.length) throw RangeError('Map component too large');
+    w[0] = cells.length;
+    w[1] = width;
+    w[2] = n;
+    w[9] = rng.state;
+    w.setAll(32, cells);
+    core.spread();
+    seeds.addAll(w.getRange(out, out + n));
+    rng.state = w[9].toUnsigned(32);
   }
   if ((seeds.length - target).abs() > math.max(3, target * 0.15)) return null;
 

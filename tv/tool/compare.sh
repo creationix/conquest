@@ -18,4 +18,4 @@ Future<void> main(List<String> args) async {
   }
 }
 DART
-dart "$dir/run.dart" "$@"
+dart run "$dir/run.dart" "$@"

@@ -1,0 +1,33 @@
+# Conquest computation in Encantis
+
+[core.ents](src/core.ents) contains three synchronous operations.
+
+- `spread` chooses starting cells for territory growth on each land mass.
+- `polish` improves a draft by swapping territories and scoring resource distribution and connected regions.
+- `plan` ranks attack routes, projects a successful capture on a scratch board, checks neighboring follow-ups and discounts exposed gains. It uses no random draws.
+
+Dart runs the turns, validates moves, manages saves and handles the rest of the computer player's decisions. Each isolate has its own instance. The native build hook links generated C with explicit bounds checks. On web, Flutter starts after the same module loads as WebAssembly.
+
+## Building
+
+Ordinary Flutter builds use the committed generated files. After editing Encantis, use the compiler and wasm2c versions in [versions](versions). On ryze in a private checkout, run these commands from the repository root.
+
+```sh
+sh encantis/build.sh
+cd tv
+flutter pub get
+flutter test
+dart build cli -t tool/perf_bench.dart -o build/perf
+build/perf/bundle/bin/perf_bench 120
+sh tool/web.sh
+```
+
+Set `ENCANTIS` and `WASM2C` if the pinned binaries are outside PATH. Commit the generated files in `encantis/c` and `tv/web/core.wasm` with the source. Use `dart run` for scripts so Dart loads native assets. See [campaign comparisons](../tv/docs/campaigns.md) for testing win rates with swapped seats.
+
+## Shared memory
+
+The host writes into the 16,384-word buffer returned by `buffer()`. The address is in bytes. All indices within the buffer are signed 32-bit word indices. Calls never grow memory. The map sampler uses the buffer independently of the two board operations.
+
+For a board, words 0 and 1 hold territory and player counts, up to 128 and 7. Words 2–8 hold draft order or player status. Word 9 holds RNG state for dealing or the chance setting for planning. Words 10–15 hold the attacker, follow-up flag, leader, level, barren kind and end of adjacency data. Words 16–22 return the target and route. Words 24–30 are scratch space for standings.
+
+Starting at word 32 each territory uses twelve words in order. They hold owner, resource kind or value in tenths, neighbor offset and count, horse, weapon, city, boat count, stockpile value, already tried flag, sea offset and count. Variable-length lists follow the records. Sea entries hold sea id, free berths and boats on that sea.

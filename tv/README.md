@@ -5,6 +5,8 @@ Android TV, phones, tablets and macOS. Pass and play with 2 to 7 lords
 or choose **Play online** from the game menu to share a room code.
 From this directory, run `sh tool/web.sh` to rebuild `../site/app/`.
 
+The [Encantis core](../encantis/README.md) handles map sampling, deal balancing and attack search. Run Dart tools with `dart run` to load the native library.
+
 ## Playing with the remote
 
 - **Arrows** move a cursor over the map. The prompt on the right always talks

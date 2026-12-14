@@ -28,6 +28,9 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  hooks: ^2.2.0
+  native_toolchain_c: ^0.19.5
+  code_assets: ^2.2.0
   audioplayers: ^6.8.1
   flutter:
     sdk: flutter

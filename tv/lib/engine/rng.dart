@@ -1,10 +1,12 @@
 // Small deterministic PRNG (mulberry32), bit-for-bit the same as the web
 // version's, so a seed gives the same map and the same game everywhere.
 
+import 'core_native.dart' if (dart.library.js_interop) 'core_web.dart' as core;
+
 const int _m32 = 0xFFFFFFFF;
 
-/// Math.imul, on unsigned 32-bit values.
-int imul(int a, int b) => (a * b) & _m32;
+/// The low 32 bits of the product, unsigned on both platforms.
+int imul(int a, int b) => core.imul(a, b) & _m32;
 
 int hashSeed(String text) {
   var h = 2166136261;

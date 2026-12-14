@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import 'core.dart' as core;
 import 'rng.dart';
 import 'rules.dart';
 import 'types.dart';
@@ -24,20 +25,6 @@ int _threat(GameState s, int p, int t) {
     worst = math.max(worst, bearing(s, q.id, t));
   }
   return worst - defense(s, t);
-}
-
-int _leader(GameState s) {
-  var best = -1;
-  var score = -1;
-  for (final q in s.players) {
-    if (!q.alive) continue;
-    final v = cityCount(s, q.id) * 10 + territoriesOf(s, q.id).length;
-    if (v > score) {
-      score = v;
-      best = q.id;
-    }
-  }
-  return best;
 }
 
 Action? chooseAction(GameState s, int p) {
@@ -211,34 +198,6 @@ Action? _ship(GameState s, int p) {
   return null;
 }
 
-List<Force?> _forcesFor(GameState s, int p, int target) {
-  final out = <Force?>[null];
-  final T = s.territories;
-  bool own(int t) => T[t].owner == p;
-  for (final via in neighbors(s, target)) {
-    if (!own(via)) continue;
-    if (s.conquest.attacksLeft > 1 && T[via].weapon && !T[target].weapon) out.add(Force('weapon', via));
-    for (final from in neighbors(s, via)) {
-      if (from == target || !own(from) || !T[from].horse || adjacent(s, from, target)) continue;
-      out.add(Force('horse', from, via: via, weaponFrom: T[from].weapon ? from : (T[via].weapon ? via : null)));
-    }
-  }
-  if (s.settings.level >= 3) {
-    final seas = info(s).territories[target].seas;
-    for (var from = 0; from < T.length; from++) {
-      final t = T[from];
-      if (!own(from)) continue;
-      for (final sea in t.boats.toSet()) {
-        if (!seas.contains(sea) || freeBerths(s, target, sea) <= 0) continue;
-        // Cargo from a land bordering the target already counts; carry it only from farther away.
-        final far = !adjacent(s, from, target);
-        out.add(Force('boat', from, sea: sea, horse: far && t.horse, weapon: far && t.weapon));
-      }
-    }
-  }
-  return out;
-}
-
 /// Lands this lord already attacked or gave up on during this conquest phase.
 Set<int> _triedThisPhase(GameState s, int p) {
   final tried = <int>{};
@@ -251,94 +210,64 @@ Set<int> _triedThisPhase(GameState s, int p) {
   return tried;
 }
 
-// Resolve the first capture on a private board. Evaluate the second
-// move with the actual new routes, including transported units.
-double _followUp(GameState s, int p, int target, Force? force, Set<int> tried) {
-  final after = s.copy();
-  after.conquest.attacksLeft--;
-  occupy(after, p, target, force);
-  var best = 0.0;
-  for (final n in neighbors(after, target)) {
-    final next = after.territories[n];
-    if (next.owner == p || tried.contains(n)) continue;
-    final previous = winOdds(s, bearing(s, p, n), defense(s, n));
-    if (previous == 1) continue;
-    final d = defense(after, n);
-    var odds = 0.0;
-    for (final f in _forcesFor(after, p, n)) {
-      odds = math.max(odds, winOdds(after, attackStrength(after, p, n, f), d));
-      if (odds == 1) break;
-    }
-    final loot = next.owner >= 0 && after.players[next.owner].stockpile == n ? math.min(10, after.players[next.owner].stock.total) : 0;
-    best = math.max(best, (odds - previous) * (2 + 1.5 * _valueOf(s, n) + (next.city ? 13 : 0) + loot));
-  }
-  // Discount an exposed foothold that could immediately change hands.
-  final danger = _threat(after, p, target);
-  final t = after.territories[target];
-  return best - (danger >= 0 ? 0.4 : 0.0) * (1 + _valueOf(s, target) + (t.city ? 6 : 0));
-}
-
+// Send one position per decision, never one call per candidate or projected
+// move. The core returns the best route. The normal rules still validate it.
 Action? _conquer(GameState s, int p) {
-  final T = s.territories;
-  Action? best;
-  var bestScore = 0.4;
-  // An uncertain attack can still be withdrawn after neighbors choose.
-  final threshold = s.settings.chance == 'high' ? 0.2 : 0.25;
-  final canFollow = s.conquest.attacksLeft > 1;
-  final lead = _leader(s);
-  // Never ask the same neighbors about the same land twice in one turn.
+  final map = info(s);
+  final w = core.board(map, s.players.length);
+  w[9] = switch (s.settings.chance) {
+    'low' => 0,
+    'medium' => 1,
+    _ => 2,
+  };
+  w[10] = p;
+  w[11] = s.conquest.attacksLeft > 1 ? 1 : 0;
+  w[13] = s.settings.level;
+  for (final q in s.players) {
+    w[2 + q.id] = !q.alive
+        ? 0
+        : q.ai
+        ? 2
+        : 1;
+  }
   final tried = _triedThisPhase(s, p);
-  for (var target = 0; target < T.length; target++) {
-    final t = T[target];
-    if (t.owner == p || tried.contains(target)) continue;
-    final touching = neighbors(s, target).any((n) => T[n].owner == p);
-    if (!touching && s.settings.level < 3) continue;
-
-    for (final force in _forcesFor(s, p, target)) {
-      if (!touching && force?.kind != 'boat') continue;
-      final pv = previewAttack(s, p, target, force);
-      if (!pv.possible) continue;
-      // Forecast computer votes only in close threshold contests.
-      // A human can still choose either side when asked.
-      final alone = winOdds(s, pv.attack, pv.defense);
-      var odds = alone;
-      if (s.settings.chance == 'high') {
-        odds = (2 * alone + pv.best + pv.worst) / 4;
-      } else if (pv.best != pv.worst) {
-        var attack = pv.attack, def = pv.defense;
-        for (final ally in pv.allies) {
-          if (!s.players[ally.player].ai) continue;
-          final side = _allySide(s, ally.player, target, t.owner);
-          if (side == 'attacker') attack += ally.strength;
-          if (side == 'defender') def += ally.strength;
-        }
-        odds = (3 * winOdds(s, attack, def) + alone) / 4;
-      }
-      if (odds < threshold) continue;
-      var value = 1 + _valueOf(s, target) * 2.5 + (t.city ? 14 : 0) + (t.weapon ? 7 : 0) + (t.horse ? 3 : 0) + t.boats.length;
-      if (t.owner >= 0 && s.players[t.owner].stockpile == target) {
-        value += s.players[t.owner].stock.total * 1.2 + 2;
-      }
-      if (t.owner == lead) value += 1.5;
-      if (canFollow) value += _followUp(s, p, target, force, tried);
-      // High chance favors collecting reliable gains over repeated long shots.
-      if (s.settings.chance == 'high') value += 5;
-      if (t.owner < 0) value -= 0.5;
-      // A loss costs the force and any remaining attack. Strict comparison
-      // keeps the original iteration order on ties, without sorting a list.
-      final risk = force == null
-          ? 0
-          : force.kind == 'boat'
-          ? 2 + (force.horse ? 1 : 0) + (force.weapon ? 2 : 0)
-          : 1 + (force.weaponFrom != null ? 2 : 0);
-      final score = value * odds - (1 - odds) * (risk + (canFollow ? 0.7 : 0.0));
-      if (score > bestScore) {
-        bestScore = score;
-        best = Action('plan', p, target: target, force: force);
-      }
+  var cursor = w[15];
+  final water = s.settings.level >= 3 && s.territories.any((t) => t.boats.isNotEmpty);
+  for (final land in map.territories) {
+    final id = land.id, base = core.row(id);
+    final t = s.territories[id];
+    w[base] = t.owner;
+    w[base + 1] = (_valueOf(s, id) * 10).round();
+    w[base + 4] = t.horse ? 1 : 0;
+    w[base + 5] = t.weapon ? 1 : 0;
+    w[base + 6] = t.city ? 1 : 0;
+    w[base + 7] = t.boats.length;
+    w[base + 8] = t.owner >= 0 && s.players[t.owner].stockpile == id ? s.players[t.owner].stock.total : -1;
+    w[base + 9] = tried.contains(id) ? 1 : 0;
+    w[base + 10] = cursor;
+    w[base + 11] = water ? land.seas.length : 0;
+    if (!water || land.seas.isEmpty) continue;
+    // Keep boat order for exact tie breaking. A newly captured port may
+    // launch the second attack even if it had no boats at the start.
+    final seas = t.boats.isEmpty ? land.seas : {...t.boats, ...land.seas};
+    for (final sea in seas) {
+      final count = t.boats.where((b) => b == sea).length;
+      w[cursor++] = sea;
+      w[cursor++] = berths(s, id, sea) - count;
+      w[cursor++] = count;
     }
   }
-  if (best != null) return best;
+  core.plan();
+  if (w[16] >= 0) {
+    final force = switch (w[17]) {
+      0 => null,
+      1 => Force('weapon', w[18]),
+      2 => Force('horse', w[18], via: w[19], weaponFrom: w[20] < 0 ? null : w[20]),
+      3 => Force('boat', w[18], sea: w[22], horse: w[21] != 0, weapon: w[20] >= 0),
+      _ => throw StateError('Unknown Encantis route'),
+    };
+    return Action('plan', p, target: w[16], force: force);
+  }
   // Nothing worth attacking: maybe tuck the stockpile somewhere safer.
   final now = s.players[p].stockpile;
   if (!s.conquest.usedStockpileMove && now >= 0) {

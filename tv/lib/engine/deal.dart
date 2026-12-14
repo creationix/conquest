@@ -9,6 +9,7 @@
 
 import 'dart:math' as math;
 
+import 'core.dart' as core;
 import 'map.dart';
 import 'rng.dart';
 
@@ -115,74 +116,20 @@ List<int> smartDeal(MapInfo info, List<String?> sites, List<int> order, Rng rng)
       if (best >= 0) take(i, best);
     }
   }
-  _polish(info, owner, kindOf, total, totalSites, order, rng);
-  return owner;
-}
-
-/// Hill-climb with swaps between players: accept a swap only when it makes the
-/// resource split fairer or the realms more connected, never worse overall.
-void _polish(MapInfo info, List<int> owner, String Function(int) kindOf, Map<String, int> total, int totalSites, List<int> order, Rng rng) {
-  final players = order.length;
+  // Number the resource kinds already counted during the draft.
   final kinds = total.keys.toList();
-  double sq(double x) => x * x;
-  double cost() {
-    var c = 0.0;
-    for (final p in order) {
-      final mine = <int>[];
-      for (var t = 0; t < owner.length; t++) {
-        if (owner[t] == p) mine.add(t);
-      }
-      // Fairness: distance from an even share of every kind and of sites overall.
-      for (final k in kinds) {
-        final got = mine.where((t) => kindOf(t) == k).length;
-        final share = total[k]! / players;
-        c += 6 * sq(math.max(0, (got - share).abs() - 0.5));
-      }
-      final sites = mine.where((t) => kindOf(t) != 'none').length;
-      c += 6 * sq(math.max(0, (sites - totalSites / players).abs() - 0.5));
-      // Shape: few separate regions, no stray lands.
-      final seen = <int>{};
-      for (final t in mine) {
-        if (!info.territories[t].neighbors.any((x) => owner[x] == p)) c += 2;
-        if (seen.contains(t)) continue;
-        c += 3;
-        final stack = [t];
-        seen.add(t);
-        while (stack.isNotEmpty) {
-          final x = stack.removeLast();
-          for (final y in info.territories[x].neighbors) {
-            if (owner[y] == p && !seen.contains(y)) {
-              seen.add(y);
-              stack.add(y);
-            }
-          }
-        }
-      }
-    }
-    return c;
+  final words = core.board(info, players);
+  words.setAll(2, order);
+  words[9] = rng.state;
+  words[14] = kinds.indexOf('none');
+  for (var t = 0; t < n; t++) {
+    words[core.row(t)] = owner[t];
+    words[core.row(t) + 1] = kinds.indexOf(kindOf(t));
   }
-
-  final dealt = [
-    for (var t = 0; t < owner.length; t++)
-      if (owner[t] >= 0) t,
-  ];
-  var current = cost();
-  for (var tries = 0; tries < 1500 && current > 0; tries++) {
-    final a = dealt[rng.nextInt(dealt.length)];
-    // Swap with a land of another player, preferring a neighbor (keeps borders tidy).
-    final near = info.territories[a].neighbors.where((x) => owner[x] >= 0 && owner[x] != owner[a]).toList();
-    final b = near.isNotEmpty && rng.chance(0.7) ? rng.pick(near) : dealt[rng.nextInt(dealt.length)];
-    if (owner[a] == owner[b] || (kindOf(a) == kindOf(b) && rng.chance(0.5))) continue;
-    var tmp = owner[a];
-    owner[a] = owner[b];
-    owner[b] = tmp;
-    final next = cost();
-    if (next <= current) {
-      current = next;
-    } else {
-      tmp = owner[a];
-      owner[a] = owner[b];
-      owner[b] = tmp;
-    }
+  core.polish();
+  rng.state = words[9].toUnsigned(32);
+  for (var t = 0; t < n; t++) {
+    owner[t] = words[core.row(t)];
   }
+  return owner;
 }
