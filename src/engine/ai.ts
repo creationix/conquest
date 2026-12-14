@@ -69,7 +69,7 @@ export function chooseAction(s: GameState, p: number): Action | null {
       return tryIt(develop(s, p)) ?? { type: 'done', player: p };
     case 'trade': {
       const offer = s.trade.offers.find((o) => o.to === p);
-      if (offer) return { type: 'respond', player: p, offer: offer.id, accept: judgeTrade(s, p, offer.give, offer.get) };
+      if (offer) return { type: 'respond', player: p, offer: offer.id, accept: canPay(s.players[offer.from].stock, offer.give) && judgeTrade(s, p, offer.give, offer.get) };
       const proposal = proposeTrade(s, p);
       if (proposal) return proposal;
       return { type: 'ready', player: p, ready: true };

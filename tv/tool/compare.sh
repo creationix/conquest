@@ -1,0 +1,14 @@
+#!/bin/sh
+# Read a trusted, compatible ai.dart snapshot from stdin. Both policies use
+# today's rules and types. Run from tv/ after flutter pub get.
+set -eu
+mkdir -p .dart_tool
+dir=$(mktemp -d .dart_tool/compare.XXXXXX)
+trap 'rm -f "$dir/reference.dart" "$dir/run.dart"; rmdir "$dir"' EXIT
+sed "s|^import '\([a-z_]*\.dart\)';|import 'package:conquest_tv/engine/\1';|" > "$dir/reference.dart"
+cat > "$dir/run.dart" <<'DART'
+import '../../tool/campaigns.dart' as arena;
+import 'reference.dart' as old;
+Future<void> main(List<String> args) => arena.runCampaigns(args, reference: old.chooseAction);
+DART
+dart "$dir/run.dart" "$@"

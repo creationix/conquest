@@ -54,7 +54,9 @@ Action? chooseAction(GameState s, int p) {
       return tryIt(_develop(s, p)) ?? Action('done', p);
     case 'trade':
       final offer = s.trade.offers.where((o) => o.to == p).firstOrNull;
-      if (offer != null) return Action('respond', p, offer: offer.id, accept: _judgeTrade(s, p, offer.give, offer.get));
+      if (offer != null) {
+        return Action('respond', p, offer: offer.id, accept: canPay(s.players[offer.from].stock, offer.give) && _judgeTrade(s, p, offer.give, offer.get));
+      }
       return _proposeTrade(s, p) ?? Action('ready', p, ready: true);
     case 'shipment':
       return tryIt(_ship(s, p)) ?? Action('done', p);
