@@ -196,7 +196,7 @@ class _HomeState extends State<Home> {
   void _start(Lobby lobby) {
     Store.saveLobby(lobby);
     _session?.dispose();
-    final state = createGame(lobby.settings.copy(), [for (final p in lobby.players) PlayerSetup(p.name, p.color, p.ai)]);
+    final state = createGame(lobby.settings.copy(), lobby.players);
     final id = Store.newGame(state);
     setState(() {
       _session = Session(state, id: id);

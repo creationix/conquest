@@ -266,7 +266,9 @@ GameState createGame(Settings settings, List<PlayerSetup> setups) {
     settings: settings,
     map: map,
     seed: rng.state,
-    players: [for (var id = 0; id < setups.length; id++) Player(id: id, name: setups[id].name, color: setups[id].color, ai: setups[id].ai)],
+    players: [
+      for (var id = 0; id < setups.length; id++) Player(id: id, name: setups[id].name, color: setups[id].color, ai: setups[id].ai, aiDepth: setups[id].aiDepth),
+    ],
     territories: [for (final site in sites) TerritoryState(site: site)],
     order: order,
   );

@@ -68,7 +68,7 @@ Action? chooseAction(GameState s, int p) {
         return winOdds(s, att, def) >= threshold ? Action('attack', p) : Action('cancel', p);
       }
       if (s.conquest.attacksLeft <= 0) return Action('done', p);
-      return tryIt(_conquer(s, p)) ?? Action('done', p);
+      return tryIt(_conquer(s, p, s.players[p].aiDepth)) ?? Action('done', p);
   }
   return null;
 }
@@ -135,7 +135,10 @@ Action? _develop(GameState s, int p) {
       }
       // A new city adds two points to every bordering contest. Look for
       // openings before both sides fill the frontier and lock in a tie.
-      v -= math.max(0, _threat(s, p, t) + 2) * 0.6;
+      final danger = _threat(s, p, t);
+      v -= math.max(0, danger + 2) * 0.6;
+      // Expert prefers a defensible city over a short-lived production gain.
+      if (s.players[p].aiDepth == 3) v -= math.max(-6, danger) + (danger >= 0 ? 7 : 0);
 
       if (s.settings.chance == 'low') {
         for (final n in neighbors(s, t)) {
@@ -165,6 +168,11 @@ Action? _develop(GameState s, int p) {
       for (final t in mine) {
         if (!canPlace(s, p, 'weapon', t)) continue;
         var v = (_threat(s, p, t) + (s.territories[t].city ? 3 : 0) + (s.players[p].stockpile == t ? 4 : 0)).toDouble();
+        if (s.players[p].aiDepth == 3) {
+          final d = defense(s, t);
+          final a = d + _threat(s, p, t);
+          v += (winOdds(s, a, d) - winOdds(s, a, d + 3)) * (s.territories[t].city ? 24 : 10);
+        }
         // Prefer borders where the bonus actually changes the odds.
         for (final n in neighbors(s, t)) {
           final o = s.territories[n].owner;
@@ -212,7 +220,7 @@ Set<int> _triedThisPhase(GameState s, int p) {
 
 // Send one position per decision, never one call per candidate or projected
 // move. The core returns the best route. The normal rules still validate it.
-Action? _conquer(GameState s, int p) {
+Action? _conquer(GameState s, int p, int depth) {
   final map = info(s);
   final w = core.board(map, s.players.length);
   w[9] = switch (s.settings.chance) {
@@ -223,6 +231,7 @@ Action? _conquer(GameState s, int p) {
   w[10] = p;
   w[11] = s.conquest.attacksLeft > 1 ? 1 : 0;
   w[13] = s.settings.level;
+  w[23] = depth;
   for (final q in s.players) {
     w[2 + q.id] = !q.alive
         ? 0

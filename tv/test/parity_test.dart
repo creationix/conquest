@@ -1,4 +1,4 @@
-// The Dart engine must play exactly like the web version's: the same seed
+// The Dart engine must play exactly like the TypeScript reference: the same seed
 // gives the same map, the same deal and, with computer lords, the same game.
 // Expected results come from tool/parity.ts (the TypeScript engine).
 
@@ -16,7 +16,9 @@ void main() {
   for (var i = 0; i < cases.length; i++) {
     final c = cases[i];
     test('game ${c['seed']} (level ${c['level']}, ${c['selection']}, ${c['map']['kind']} ${c['map']['size']})', () {
-      var s = createGame(Settings.fromJson(c), [for (var p = 0; p < (c['players'] as int); p++) PlayerSetup(colors[p].name, p, true)]);
+      var s = createGame(Settings.fromJson(c), [
+        for (var p = 0; p < (c['players'] as int); p++) PlayerSetup(colors[p].name, p, true, aiDepth: (c['aiDepths'] as List?)?[p] as int? ?? 2),
+      ]);
       for (var steps = 0; s.phase != 'over' && steps < 4000; steps++) {
         final next = stepAi(s);
         if (next == null || identical(next, s)) break;
@@ -40,7 +42,9 @@ void main() {
 
   test('a saved game loads back the same', () {
     final c = cases[2];
-    var s = createGame(Settings.fromJson(c), [for (var p = 0; p < 3; p++) PlayerSetup(colors[p].name, p, true)]);
+    var s = createGame(Settings.fromJson(c), [
+      for (var p = 0; p < 3; p++) PlayerSetup(colors[p].name, p, true, aiDepth: (c['aiDepths'] as List?)?[p] as int? ?? 2),
+    ]);
     for (var i = 0; i < 60; i++) {
       s = stepAi(s) ?? s;
     }
@@ -51,7 +55,10 @@ void main() {
 
 /// The web version writes `"force": null`; the Dart port leaves such keys out.
 Object? _withoutNulls(Object? x) => switch (x) {
-      Map m => {for (final e in m.entries) if (e.value != null) e.key: _withoutNulls(e.value)},
-      List l => [for (final v in l) _withoutNulls(v)],
-      _ => x,
-    };
+  Map m => {
+    for (final e in m.entries)
+      if (e.value != null) e.key: _withoutNulls(e.value),
+  },
+  List l => [for (final v in l) _withoutNulls(v)],
+  _ => x,
+};

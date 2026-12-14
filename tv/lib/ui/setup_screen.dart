@@ -11,6 +11,7 @@ import 'saves_screen.dart';
 import 'store.dart';
 import 'widgets.dart';
 
+const skillNames = {1: 'Casual', 2: 'Strategic', 3: 'Expert'};
 const levelNames = {1: 'Beginner', 2: 'Intermediate', 3: 'Advanced', 4: 'Expert'};
 const levelHelp = {
   1: 'Start with gold and horses. No trading.',
@@ -169,6 +170,10 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   late Lobby lobby = widget.lobby;
+  // Keep the seat when switched off so cycling through roles keeps its skill.
+  late final _seats = [
+    for (var i = 0; i < lobby.slots.length; i++) lobby.slots[i] ?? PlayerSetup(colors[i].name, i, false),
+  ];
   String _previewKey = '';
   GameState? _preview;
 
@@ -233,13 +238,29 @@ class _SetupScreenState extends State<SetupScreen> {
             const SizedBox(height: 6),
             for (var i = 0; i < lobby.slots.length; i++) ...[
               TvSpinner<String>(
+                key: ValueKey('seat-$i'),
                 label: colors[i].name,
                 dot: lordFill(i),
                 values: const ['person', 'computer', 'off'],
                 value: lobby.slots[i] == null ? 'off' : (lobby.slots[i]!.ai ? 'computer' : 'person'),
                 show: (v) => const {'person': 'Person', 'computer': 'Computer', 'off': '—'}[v]!,
-                onChanged: (v) => _change(() => lobby.slots[i] = v == 'off' ? null : PlayerSetup(colors[i].name, i, v == 'computer')),
+                onChanged: (v) => _change(() {
+                  _seats[i].ai = v == 'computer';
+                  lobby.slots[i] = v == 'off' ? null : _seats[i];
+                }),
               ),
+              if (lobby.slots[i]?.ai == true) ...[
+                const SizedBox(height: 2),
+                TvSpinner<int>(
+                  key: ValueKey('skill-$i'),
+                  label: '${colors[i].name} skill',
+                  dot: lordFill(i),
+                  values: const [1, 2, 3],
+                  value: _seats[i].aiDepth,
+                  show: (depth) => skillNames[depth]!,
+                  onChanged: (depth) => _change(() => _seats[i].aiDepth = depth),
+                ),
+              ],
               const SizedBox(height: 6),
             ],
             Text(

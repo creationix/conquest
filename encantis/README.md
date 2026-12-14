@@ -8,6 +8,18 @@
 
 Dart runs the turns, validates moves, manages saves and handles the rest of the computer player's decisions. Each isolate has its own instance. The native build hook links generated C with explicit bounds checks. On web, Flutter starts after the same module loads as WebAssembly.
 
+## Per-player search
+
+Each computer lord has an `aiDepth` independent of the campaign rules. Old saves and new seats default to Strategic. The Node reference tests load the same Wasm planner as the Flutter web app.
+
+| Value | Skill | Search |
+| --- | --- | --- |
+| 1 | Casual | Judge the immediate capture without predicting alliances. Pass below 45% odds. |
+| 2 | Strategic | Estimate alliance support and compare nearby follow-ups when another attack remains. |
+| 3 | Expert | Predict computer votes, project the capture and adjacent follow-ups, and estimate the strongest direct reply across the lord’s holdings. |
+
+Expert scores exposure before and after moves. It approximates a second capture by changing ownership alone. It does not simulate entire turns or sample dice. Development also considers city safety and how much a defensive investment changes the odds.
+
 ## Building
 
 Ordinary Flutter builds use the committed generated files. After editing Encantis, use the compiler and wasm2c versions in [versions](versions). On ryze in a private checkout, run these commands from the repository root.
@@ -28,6 +40,6 @@ Set `ENCANTIS` and `WASM2C` if the pinned binaries are outside PATH. Commit the 
 
 The host writes into the 16,384-word buffer returned by `buffer()`. The address is in bytes. All indices within the buffer are signed 32-bit word indices. Calls never grow memory. The map sampler uses the buffer independently of the two board operations.
 
-For a board, words 0 and 1 hold territory and player counts, up to 128 and 7. Words 2–8 hold draft order or player status. Word 9 holds RNG state for dealing or the chance setting for planning. Words 10–15 hold the attacker, follow-up flag, leader, level, barren kind and end of adjacency data. Words 16–22 return the target and route. Words 24–30 are scratch space for standings.
+For a board, words 0 and 1 hold territory and player counts, up to 128 and 7. Words 2–8 hold draft order or player status. Word 9 holds RNG state for dealing or the chance setting for planning. Words 10–15 hold the attacker, follow-up flag, leader, level, barren kind and end of adjacency data. Words 16–22 return the target and route. Word 23 holds the acting player’s skill. Words 24–30 are scratch space for standings.
 
 Starting at word 32 each territory uses twelve words in order. They hold owner, resource kind or value in tenths, neighbor offset and count, horse, weapon, city, boat count, stockpile value, already tried flag, sea offset and count. Variable-length lists follow the records. Sea entries hold sea id, free berths and boats on that sea.

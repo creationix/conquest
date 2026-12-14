@@ -45,7 +45,7 @@ void main(List<String> args) {
       map: MapChoice(size: 'large', water: gi.isEven ? 'medium' : 'high'),
     );
     final w = Stopwatch()..start();
-    var s = createGame(settings, [for (var i = 0; i < 7; i++) PlayerSetup(colors[i].name, i, true)]);
+    var s = createGame(settings, [for (var i = 0; i < 7; i++) PlayerSetup(colors[i].name, i, true, aiDepth: args.length > 1 ? int.parse(args[1]) : 2)]);
     create.add(w..stop());
     w
       ..reset()

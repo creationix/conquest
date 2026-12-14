@@ -6,6 +6,10 @@ Run large batches on ryze in a private copy under `~/work`. Keep the logs and tr
 # Exercise the current policy in every seat.
 dart run tool/campaigns.dart --cases=2304 --jobs=12 > ../self.jsonl
 
+# Compare two skills with swapped seats. Choose casual, strategic or expert.
+dart run tool/campaigns.dart --skill=expert --against=strategic --cases=4608 --seed=skillholdout --jobs=12 > ../skills.jsonl
+dart run tool/campaigns.dart --skill=expert --against=strategic --domination=true --cases=576 --seed=skillholdout --jobs=12 > ../dom.jsonl
+
 # In a Git checkout, export a trusted, compatible policy before comparing.
 git show bedc0c3:tv/lib/engine/ai.dart > ../reference.dart
 sh tool/compare.sh --cases=4608 --seed=holdout --jobs=12 < ../reference.dart > ../matches.jsonl
@@ -63,3 +67,20 @@ Across 3,312 sampled positions, the first policy proposed 704 offers, 235 unlock
 ## Deeper search
 
 The [Encantis core](../../encantis/README.md) projects one capture and tests adjacent follow-ups. Whole-turn search remains future work.
+
+
+## Per-player skill comparison
+
+The `skillholdout` series used 4,608 swapped pairs per matchup for city victories. Estimates below give half credit for capped games. Approximate 95% intervals use the standard error of the pair means. In multiplayer the score counts a win by any seat running the first skill, with each lord playing independently.
+
+| Matchup | Wins | Losses | Capped | Score |
+| --- | ---: | ---: | ---: | ---: |
+| Strategic vs Casual | 6,081 | 3,132 | 3 | 66.0% ± 0.8 pp |
+| Expert vs Strategic | 4,861 | 4,352 | 3 | 52.8% ± 0.8 pp |
+| Expert vs Casual | 6,232 | 2,983 | 1 | 67.6% ± 0.8 pp |
+
+Expert scored 54.0%, 51.4%, 52.7% and 53.0% against Strategic at rules levels 1 through 4. In two-player games it scored 53.5%. These subgroup estimates use fewer games.
+
+Domination used the first 576 pairs per matchup with the city target disabled. Of 3,456 games, 2,222 reached a cap. Expert scored 50.8% ± 1.4 percentage points against Strategic, with 214 wins, 195 losses and 743 caps. Strategic scored 60.9% against Casual and Expert scored 61.4% against Casual. The data leave Expert’s edge over Strategic in Domination uncertain.
+
+On ryze, running the native AOT `perf_bench` executable for 120 games per skill (second argument 1, 2 or 3), first-attack decisions took 12, 18 and 26 microseconds on average. The 95th percentiles were 16, 33 and 54 microseconds. Device performance may differ.

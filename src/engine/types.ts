@@ -30,6 +30,7 @@ export interface Settings {
 }
 
 export interface PlayerSetup {
+  aiDepth?: 1 | 2 | 3;
   name: string;
   color: number;
   ai: boolean;

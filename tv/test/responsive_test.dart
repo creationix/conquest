@@ -61,6 +61,26 @@ void main() {
     expect(find.text('Person'), findsNWidgets(2));
     await tester.tap(find.text('›').at(1));
     await settle(tester);
+    // Green and Blue can use different search depths in the same game.
+    Future<void> step(String row, String arrow) async {
+      final button = find.descendant(of: find.byKey(ValueKey(row)), matching: find.text(arrow));
+      await tester.ensureVisible(button);
+      await settle(tester);
+      await tester.tap(button);
+      await settle(tester);
+    }
+
+    expect(find.text('Strategic'), findsNWidgets(2));
+    await step('skill-1', '‹');
+    await step('skill-2', '›');
+    await step('seat-1', '›'); // Off
+    expect(find.text('Blue skill'), findsNothing);
+    await step('seat-1', '›'); // Person
+    expect(find.text('Blue skill'), findsNothing);
+    await step('seat-1', '›'); // Computer again
+    expect(find.text('Casual'), findsOneWidget);
+    expect(find.text('Expert'), findsOneWidget);
+    expect(Store.loadLobby().players.map((p) => p.aiDepth), [2, 1, 3]);
     for (final goal in ['3 cities', '4 cities', '5 cities', '6 cities']) {
       await tap(goal);
     }
@@ -94,6 +114,7 @@ void main() {
     expect(find.text('Start the game').hitTestable(), findsOneWidget);
     expect(find.text('Back').hitTestable(), findsOneWidget);
     await tap('Start the game');
+    expect(Store.loadGame(Store.unsaved!.id)!.players.map((p) => p.aiDepth), [2, 1, 3]);
     final board = find.byType(InteractiveViewer);
     final center = tester.getCenter(board);
     final left = await tester.startGesture(center - const Offset(30, 0), pointer: 1);

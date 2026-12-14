@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:conquest_tv/engine/ai.dart';
 import 'package:conquest_tv/engine/map.dart' show MapData;
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
+import 'package:conquest_tv/net/room.dart' show Setup;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../tool/campaigns.dart' as arena;
@@ -29,6 +32,15 @@ GameState market() {
 }
 
 void main() {
+  test('mixed skills survive the lobby, a game copy and a saved game', () {
+    final setup = Setup(Settings(), [PlayerSetup('Red', 0, true, aiDepth: 1), PlayerSetup('Blue', 1, true), PlayerSetup('Green', 2, true, aiDepth: 3)]);
+    expect(setup.players[1].toJson().containsKey('aiDepth'), isFalse);
+    final lobby = Setup.fromJson(jsonDecode(jsonEncode(setup)) as Map<String, dynamic>);
+    final game = createGame(lobby.settings, lobby.players).copy();
+    final saved = GameState.fromJson(jsonDecode(jsonEncode(game)) as Map<String, dynamic>);
+    expect(saved.players.map((p) => p.aiDepth), [1, 2, 3]);
+  });
+
   test('bring a unit on the first capture to make the second one possible', () {
     final s = line([0, 1, 1]);
     s.territories[0].weapon = true;
@@ -99,6 +111,11 @@ void main() {
       ..horse = true;
     s.territories[3].city = true;
     s.territories[4].horse = true;
+    s.players[0].aiDepth = 1;
+    expect(chooseAction(s, 0)!.target, 0);
+    s.players[0].aiDepth = 3;
+    expect(chooseAction(s, 0)!.target, 2);
+    s.players[0].aiDepth = 2;
     final plan = chooseAction(s, 0)!;
     expect(plan.target, 2);
     final pending = apply(s, plan);

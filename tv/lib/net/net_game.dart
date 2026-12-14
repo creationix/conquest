@@ -124,7 +124,7 @@ class NetGame extends ChangeNotifier {
     }
     final g = NetGame._(relay, me, name, conn.code, times, now, nearby);
     g._attach(conn);
-    final setup = Setup(game.settings.copy(), [for (final p in game.players) PlayerSetup(p.name, p.color, p.ai)]);
+    final setup = Setup(game.settings.copy(), [for (final p in game.players) PlayerSetup(p.name, p.color, p.ai, aiDepth: p.aiDepth)]);
     g._commit(
       createRoom(conn.code, Device(me, name, true), setup)
         ..seats = [for (final p in game.players) p.ai ? const Controller.computer() : Controller.device(me)]

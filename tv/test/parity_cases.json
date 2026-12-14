@@ -1,4 +1,5 @@
 [
+ {"level":4,"chance":"high","citiesToWin":4,"abundance":"medium","selection":"deal","map":{"kind":"random","size":"medium","water":"medium"},"seed":"MIXED1","players":6,"aiDepths":[1,2,3,3,2,1]},
  {"level":1,"chance":"low","citiesToWin":3,"abundance":"medium","selection":"pick","map":{"kind":"random","size":"small","water":"medium"},"seed":"ALPHA1","players":3},
  {"level":2,"chance":"medium","citiesToWin":3,"abundance":"medium","selection":"pick","map":{"kind":"random","size":"medium","water":"medium"},"seed":"BRAVO2","players":4},
  {"level":3,"chance":"high","citiesToWin":4,"abundance":"high","selection":"deal","map":{"kind":"random","size":"large","water":"high"},"seed":"CHARL3","players":5},

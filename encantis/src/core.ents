@@ -118,6 +118,7 @@ export func polish() {
   w[9] = seed as i32
 }
 
+// w[23] is the acting lord's skill (1 Casual, 2 Strategic, 3 Expert).
 // Attack search. Each territory has its own ordered neighbor list, and
 // triples (sea, spare berths, boats) in first-boat order. No random draws.
 func horse(t: i32) -> i32 => w[row(t) + 4]
@@ -179,7 +180,7 @@ func forecast(t: i32, a: i32, d: i32) -> f64 {
   }
   let high = odds(a + support, d)
   let low = odds(a, d + support)
-  return (2.0 * alone + high + low) / 4.0 when w[9] == 2
+  return (2.0 * alone + high + low) / 4.0 when w[9] == 2 && w[23] != 3
   return alone when high == low
   let attack = a
   let defend = d
@@ -192,6 +193,7 @@ func forecast(t: i32, a: i32, d: i32) -> f64 {
     if side > 0 { attack += power }
     if side < 0 { defend += power }
   }
+  return odds(attack, defend) when w[23] == 3
   return (3.0 * odds(attack, defend) + alone) / 4.0
 }
 
@@ -234,6 +236,54 @@ func bonus(t: i32) -> i32 {
 // territory is never allowed. Only owned lands provide a land route.
 type Move = (mode: i32, src: i32, via: i32, gear_src: i32, rider: i32, port: i32, dest: i32)
 
+// The strongest immediate reply across our frontier. Evaluate threats to
+// existing holdings as well as the capture, including a newly exposed flank.
+func reply() -> f64 {
+  let p = w[10]
+  let worst = 0.0
+  for i in w[0] {
+    let t = i as i32
+    continue when owner(t) != p
+    let strength = 0
+    for j in degree(t) {
+      let q = owner(neighbor(t, j))
+      continue when q < 0 || q == p
+      strength = max(strength, bearing(q, t))
+    }
+    continue when strength == 0
+    let worth = 3.0 + value(t) * 2.5 + 16 * city(t) + 4 * gear(t)
+    worst = max(worst, odds(strength, defense(t)) * worth)
+  }
+  return worst
+}
+
+global exposed: f64 = 0.0
+
+// Project our best neighboring follow-up before scoring the opponent's
+// best response. Resolve ownership only on this extra ply, never a roll.
+func continuation(t: i32) -> f64 {
+  let p = w[10]
+  let immediate = reply()
+  let best = 0.0
+  if w[11] != 0 {
+    for i in degree(t) {
+      let n = neighbor(t, i)
+      let q = owner(n)
+      continue when q == p || tried(n)
+      let a = bearing(p, n) + bonus(n)
+      let prob = odds(a, defense(n))
+      continue when prob == 0.0
+      let prev = (prior as [*]f64)[n]
+      let worth = 3.0 + value(n) * 2.5 + 16 * city(n) + 5 * gear(n) + min(12, max(0, loot(n)))
+      w[row(n)] = p
+      let after = reply()
+      w[row(n)] = q
+      best = max(best, (prob - prev) * worth + 0.45 * prob * (immediate - after))
+    }
+  }
+  return best + 0.55 * (exposed - immediate)
+}
+
 func follow(t: i32, m: Move) -> f64 {
   let p = w[10]
   let b = row(t)
@@ -257,6 +307,23 @@ func follow(t: i32, m: Move) -> f64 {
     w[m.port + 2] -= 1
     w[m.dest + 2] += 1
   }
+  let best = if w[23] == 3 { continuation(t) } else { strategic(t) }
+  w[b] = old
+  w[b + 4] = h
+  w[b + 5] = g
+  if m.rider != 0 { w[row(m.src) + 4] = 1 }
+  if m.gear_src >= 0 { w[row(m.gear_src) + 5] = 1 }
+  if m.mode == 3 {
+    w[row(m.src) + 7] += 1
+    w[b + 7] -= 1
+    w[m.port + 2] += 1
+    w[m.dest + 2] -= 1
+  }
+  return best
+}
+
+func strategic(t: i32) -> f64 {
+  let p = w[10]
   let best = 0.0
   for i in degree(t) {
     let n = neighbor(t, i)
@@ -276,17 +343,6 @@ func follow(t: i32, m: Move) -> f64 {
       break
     }
   }
-  w[b] = old
-  w[b + 4] = h
-  w[b + 5] = g
-  if m.rider != 0 { w[row(m.src) + 4] = 1 }
-  if m.gear_src >= 0 { w[row(m.gear_src) + 5] = 1 }
-  if m.mode == 3 {
-    w[row(m.src) + 7] += 1
-    w[b + 7] -= 1
-    w[m.port + 2] += 1
-    w[m.dest + 2] -= 1
-  }
   return best
 }
 
@@ -294,12 +350,22 @@ data prior = mut [0.0:f64; 128]
 global best_score: f64 = 0.0
 func consider(t: i32, a: i32, d: i32, m: Move) {
   let high = w[9] == 2
-  let prob = forecast(t, a, d)
+  let prob = if w[23] == 1 { odds(a, d) } else { forecast(t, a, d) }
   return when prob < (if high { 0.2 } else { 0.25 })
   let v = 1.0 + value(t) * 2.5 + 14 * city(t) + 7 * gear(t) + 3 * horse(t) + boats(t)
   if loot(t) >= 0 { v += f64(loot(t)) * 1.2 + 2.0 }
   if owner(t) == w[12] { v += 1.5 }
-  if w[11] != 0 { v += follow(t, m) }
+  if w[23] == 1 {
+    // A cautious, one-move player. Ignore alliances and future routes.
+    return when prob < 0.45
+    v = 1.0 + value(t) + 6 * city(t)
+  } elif w[23] == 3 {
+    v += follow(t, m)
+    if gear(t) != 0 { v += 5.0 }
+    if city(t) != 0 { v += 10.0 }
+    if loot(t) >= 0 { v += 0.8 * loot(t) }
+    if high && w[11] != 0 { v += 10.0 }
+  } elif w[11] != 0 { v += follow(t, m) }
   if high { v += 5.0 }
   if owner(t) < 0 { v -= 0.5 }
   let risk = if m.mode == 0 { 0 } elif m.mode == 3 { 2 + m.rider } else { 1 }
@@ -356,6 +422,7 @@ export func plan() {
   standings()
   best_score = 0.4
   let p = w[10]
+  if w[23] == 3 { exposed = reply() }
   let before = prior as [*]mut f64
   for i in w[0] {
     let x = i as i32
@@ -371,7 +438,7 @@ export func plan() {
       for k in degree(t) {
         let via = neighbor(t, k)
         continue when owner(via) != p
-        if w[11] != 0 && gear(via) != 0 && gear(t) == 0 {
+        if w[23] != 1 && w[11] != 0 && gear(via) != 0 && gear(t) == 0 {
           consider(t, a, d, Move(1, via, -1, via, 0, -1, -1))
         }
         for r in degree(via) {

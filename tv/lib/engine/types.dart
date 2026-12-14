@@ -86,13 +86,21 @@ class Settings {
   );
 }
 
+// Per seat, independent of the game's rules level. Old saves use Strategic.
+int _aiDepth(Map<String, dynamic> j) => switch (j['aiDepth']) {
+  1 => 1,
+  3 => 3,
+  _ => 2,
+};
+
 class PlayerSetup {
   String name;
   int color;
   bool ai;
-  PlayerSetup(this.name, this.color, this.ai);
-  Map<String, Object?> toJson() => {'name': name, 'color': color, 'ai': ai};
-  factory PlayerSetup.fromJson(Map<String, dynamic> j) => PlayerSetup(j['name'] as String, j['color'] as int, j['ai'] as bool);
+  int aiDepth;
+  PlayerSetup(this.name, this.color, this.ai, {this.aiDepth = 2});
+  Map<String, Object?> toJson() => {'name': name, 'color': color, 'ai': ai, if (aiDepth != 2) 'aiDepth': aiDepth};
+  factory PlayerSetup.fromJson(Map<String, dynamic> j) => PlayerSetup(j['name'] as String, j['color'] as int, j['ai'] as bool, aiDepth: _aiDepth(j));
 }
 
 class Player {
@@ -100,20 +108,31 @@ class Player {
   String name;
   int color;
   bool ai;
+  int aiDepth;
   bool alive;
   Stock stock;
 
   /// Territory holding this player's stockpile, or -1 when it must be placed.
   int stockpile;
-  Player({required this.id, required this.name, required this.color, required this.ai, this.alive = true, Stock? stock, this.stockpile = -1})
+  Player({required this.id, required this.name, required this.color, required this.ai, this.aiDepth = 2, this.alive = true, Stock? stock, this.stockpile = -1})
     : stock = stock ?? Stock();
-  Player copy() => Player(id: id, name: name, color: color, ai: ai, alive: alive, stock: stock.copy(), stockpile: stockpile);
-  Map<String, Object?> toJson() => {'name': name, 'color': color, 'ai': ai, 'id': id, 'alive': alive, 'stock': stock.toJson(), 'stockpile': stockpile};
+  Player copy() => Player(id: id, name: name, color: color, ai: ai, aiDepth: aiDepth, alive: alive, stock: stock.copy(), stockpile: stockpile);
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'color': color,
+    'ai': ai,
+    if (aiDepth != 2) 'aiDepth': aiDepth,
+    'id': id,
+    'alive': alive,
+    'stock': stock.toJson(),
+    'stockpile': stockpile,
+  };
   factory Player.fromJson(Map<String, dynamic> j) => Player(
     id: j['id'] as int,
     name: j['name'] as String,
     color: j['color'] as int,
     ai: j['ai'] as bool,
+    aiDepth: _aiDepth(j),
     alive: j['alive'] as bool,
     stock: Stock.fromJson(j['stock'] as Map<String, dynamic>),
     stockpile: j['stockpile'] as int,

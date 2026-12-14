@@ -1,4 +1,4 @@
-// Plays the games in test/parity_cases.json with the web version's engine and
+// Plays the games in test/parity_cases.json with the TypeScript reference engine and
 // writes what test/parity_test.dart checks the Dart port against:
 //   node tool/parity.ts > test/parity_expected.json
 import { readFileSync } from 'node:fs';
@@ -6,10 +6,10 @@ import { actors, createGame, tryApply } from '../../src/engine/rules.ts';
 import { chooseAction } from '../../src/engine/ai.ts';
 import type { Action, GameState, Settings } from '../../src/engine/types.ts';
 
-const cases = JSON.parse(readFileSync(new URL('../test/parity_cases.json', import.meta.url), 'utf8')) as (Settings & { players: number })[];
-const out = cases.map(({ players, ...settings }) => {
+const cases = JSON.parse(readFileSync(new URL('../test/parity_cases.json', import.meta.url), 'utf8')) as (Settings & { players: number; aiDepths?: (1|2|3)[] })[];
+const out = cases.map(({ players, aiDepths, ...settings }) => {
   const names = ['Red', 'Blue', 'Green', 'Yellow', 'Purple', 'Orange', 'Teal'];
-  let s: GameState = createGame(settings, Array.from({ length: players }, (_, i) => ({ name: names[i], color: i, ai: true })));
+  let s: GameState = createGame(settings, Array.from({ length: players }, (_, i) => ({ name: names[i], color: i, ai: true, aiDepth: aiDepths?.[i] })));
   // The same loop as GameHost, without the pauses.
   for (let steps = 0; s.phase !== 'over' && steps < 4000; steps++) {
     const before = s;

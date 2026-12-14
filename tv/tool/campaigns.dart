@@ -12,6 +12,8 @@ import 'package:conquest_tv/engine/types.dart';
 typedef Policy = Action? Function(GameState, int);
 typedef Row = Map<String, Object?>;
 
+const skills = ['casual', 'strategic', 'expert'];
+
 class Scenario {
   final int index, players;
   final Settings settings;
@@ -44,9 +46,9 @@ class Scenario {
   }
 }
 
-Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, int years = 80, IOSink? trace}) {
+Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, int years = 80, IOSink? trace, int depth = 2, int against = 2}) {
   bool testing(int p) => reference == null || c.seats.contains(p) != swap;
-  var s = createGame(c.settings, [for (var i = 0; i < c.players; i++) PlayerSetup(colors[i].name, i, true)]);
+  var s = createGame(c.settings, [for (var i = 0; i < c.players; i++) PlayerSetup(colors[i].name, i, true, aiDepth: testing(i) ? depth : against)]);
   final counts = <String, int>{};
   final first = s.order.first;
   var steps = 0;
@@ -103,13 +105,17 @@ Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, in
   };
 }
 
-List<Row> batch(String suite, int start, int end, int stride, int years, Policy? reference, IOSink? trace) {
+List<Row> batch(String suite, int start, int end, int stride, int years, Policy? reference, IOSink? trace, int depth, int against, bool domination) {
   final rows = <Row>[];
   for (var i = start; i < end; i += stride) {
     final c = Scenario.at(suite, i);
+    if (domination) c.settings.citiesToWin = 0;
     for (final swap in [false, if (reference != null) true]) {
       try {
-        rows.add(play(c, chooseAction, reference: reference, swap: swap, years: years, trace: trace));
+        final row = play(c, chooseAction, reference: reference, swap: swap, years: years, trace: trace, depth: depth, against: against == 0 ? 2 : against);
+        row['skill'] = skills[depth - 1];
+        if (against != 0) row['against'] = skills[against - 1];
+        rows.add(row);
       } catch (e) {
         throw StateError('${c.settings.seed} swap=$swap: $e');
       }
@@ -119,7 +125,17 @@ List<Row> batch(String suite, int start, int end, int stride, int years, Policy?
 }
 
 Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
-  final opts = {'cases': '24', 'start': '0', 'jobs': '1', 'years': '80', 'seed': 'training', 'trace': ''};
+  final opts = {
+    'cases': '24',
+    'start': '0',
+    'jobs': '1',
+    'years': '80',
+    'seed': 'training',
+    'trace': '',
+    'skill': 'strategic',
+    'against': '',
+    'domination': 'false',
+  };
   for (final arg in args) {
     final parts = arg.split('=');
     if (!arg.startsWith('--') || parts.length != 2 || !opts.containsKey(parts.first.substring(2))) {
@@ -133,18 +149,27 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
   if (n < 1 || start < 0 || years < 1 || jobs < 1 || jobs > 24 || (trace.isNotEmpty && n != 1)) {
     throw ArgumentError('Use positive cases/years, nonnegative start, 1–24 jobs and --cases=1 for traces');
   }
+  final depth = skills.indexOf(opts['skill']!) + 1;
+  final against = skills.indexOf(opts['against']!) + 1;
+  final domination = bool.parse(opts['domination']!);
+  if (depth == 0 || (opts['against']!.isNotEmpty && (against == 0 || reference != null))) {
+    throw ArgumentError('Choose --skill and --against from $skills. A reference file replaces --against.');
+  }
+  final opponent = against == 0 ? reference : chooseAction;
   final rows = <Row>[];
   if (trace.isNotEmpty) {
     final sink = File(trace).openWrite();
     try {
-      rows.addAll(batch(suite, start, start + n, 1, years, reference, sink));
+      rows.addAll(batch(suite, start, start + n, 1, years, opponent, sink, depth, against, domination));
     } finally {
       await sink.close();
     }
   } else {
-    final shards = await Future.wait([for (var j = 0; j < jobs; j++) Isolate.run(() => batch(suite, start + j, start + n, jobs, years, reference, null))]);
+    final shards = await Future.wait([
+      for (var j = 0; j < jobs; j++) Isolate.run(() => batch(suite, start + j, start + n, jobs, years, opponent, null, depth, against, domination)),
+    ]);
     for (var i = 0; i < n; i++) {
-      final legs = reference == null ? 1 : 2;
+      final legs = opponent == null ? 1 : 2;
       rows.addAll(shards[i % jobs].getRange(i ~/ jobs * legs, (i ~/ jobs + 1) * legs));
     }
   }
@@ -155,13 +180,13 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
     final caps = group.where((r) => r['winner'] == null).length;
     final completed = group.where((r) => r['winner'] != null).map((r) => r['years'] as int).toList()..sort();
     final wins = group.where((r) => r['outcome'] == 'candidate').length;
-    final score = reference == null
+    final score = opponent == null
         ? ''
         : '  wins $wins  reference ${completed.length - wins}  candidate score ${((wins + caps / 2) * 100 / group.length).toStringAsFixed(1)}%';
     stderr.writeln('$label  games ${group.length}  capped $caps  median years ${completed.isEmpty ? "-" : completed[completed.length ~/ 2]}$score');
   }
 
-  report('All', rows);
+  report(against == 0 ? 'All' : '${skills[depth - 1]} vs ${skills[against - 1]}', rows);
   final groups = <String, List<Row>>{};
   for (final row in rows) {
     final settings = row['settings'] as Row;
