@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- The TV app's Flutter code, built for the web by tv/tool/web.sh into /app/. -->
+  <!-- Conquest for the web, built for the web by tv/tool/web.sh into /app/. -->
   <base href="/app/">
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="app-update" content="manual">
   <meta name="theme-color" content="#0b2029">
   <meta name="description" content="Claim land, grow rich, build cities. A family strategy game of land, wealth and war.">
@@ -15,10 +16,12 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
-  <style>html, body { margin: 0; height: 100%; background: #091d27; }</style>
+  <style>html, body { margin: 0; height: 100%; background: #091d27; overscroll-behavior: none; touch-action: none; }</style>
   <script>
-    // Offline through revision's service worker, for this directory alone:
-    // the TypeScript game at / leaves app/ out of its own.
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+      document.addEventListener(type, event => event.preventDefault(), {passive: false});
+    }
+    // Cache the game independently from the public homepage.
     navigator.serviceWorker && navigator.serviceWorker.register("/_revision/sw.js", { scope: "./" }).catch(function () {});
     // A new version reloads only while the game says it's idle (its title screen).
     var conquestIdleNow = false;

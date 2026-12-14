@@ -1,96 +1,44 @@
 # Conquest
 
-A family-friendly strategy game inspired by **Lords of Conquest** (Electronic Arts, 1986), the
-strategy classic of land, wealth and war. Claim territories, mine gold, iron,
-coal and timber, breed horses, build weapons, boats and cities, make (and
-break) deals with your family, and be the first lord with three cities.
+[Website](https://conquest.creationix.com/) · [Play in your browser](https://conquest.creationix.com/app/)
 
-**Play:** https://conquest.creationix.com/
+Conquest is a turn-based strategy game for two to seven lords, inspired by
+*Lords of Conquest* (Electronic Arts, 1986). Claim lands, trade resources,
+build cities and defend them. By default, finish the year with at least
+three cities and the sole lead to win. The last lord standing wins outright.
 
-- **Pass and play** on one phone, tablet or laptop.
-- **Play on several devices:** one device taps **Host a game** and gets a
-  four-letter code; the others tap **Join a game** and enter it. Each device
-  plays the lords it claimed and watches everyone else's turns. One device can
-  hold several lords, so pass-and-play and multiple devices mix freely. No
-  server to set up.
-- **Computer lords** fill empty seats.
-- **Installable and offline:** add it to your home screen; it works without a
-  network connection (single-device games).
-- Synthesized **sound effects** and optional **background music** (calm modal
-  tunes for peaceful phases, a march for conquest). Sound and music each have
-  Off / Soft / Full.
-- Runs on devices as old as an **iPad mini 4** (iPadOS 15).
-
-## Rules
-
-The rules follow the original EA manual: four levels (Beginner, Intermediate,
-Advanced with boats, Expert with unit shipment), three chance levels, 3 to 6
-cities to win, scarce/normal/plentiful resources, random maps in three sizes,
-and the hand-drawn map from the 2010 version of this project. Each year runs
-Development, Production, Trading, Shipment and Conquest. Battles count land,
-horses (1), cities (2), weapons (3) and boats (2); third parties with forces
-nearby choose a side. Open **How to play** in the game for the full summary.
-
-Where the manual is silent, the engine picks simple defaults: when chance is
-Medium or High, production, trading and shipment are each skipped 25% of the
-time. You may bring one extra force per attack. Unclaimed leftover lands
-defend themselves with 1 point plus 1 for each unclaimed neighbor.
-
-## Playing on several devices
-
-One device hosts: it keeps the official copy of the game and relays it to the
-others. Devices find each other through
-[revision](https://revision.studio/usage/multiplayer.md)'s signaling service
-using the game code, then talk directly over WebRTC. Only the introductions go
-through the signaling service; game traffic is device to device. An internet
-connection is needed to connect, and there is no relay: two devices behind
-strict networks (some offices and mobile carriers) may not reach each other.
-
-Devices come and go freely:
-
-- **Join any time** with the code (it is also in the in-game menu). A newcomer
-  can take over a computer lord or the lord of a device that dropped off.
-- **Never stuck:** if a device drops off, the game waits about 25 seconds and
-  then the computer plays that lord's turns until the device comes back (or
-  someone else takes the lord over).
-- **Leave** from the menu: your lords go to the computer.
-- The **host** can hand any lord to the computer, remove a device, or **make
-  another device the host**. If the host leaves, hosting moves to another
-  device; if the host's device vanishes, another device takes over by itself.
-- Every device keeps a copy of the game. If everyone leaves, any of them can
-  bring it back with **Continue network game** on the home screen, same code.
-
-See [docs/network.md](docs/network.md) for the design.
+- **Solo or shared screen** — Choose Person or Computer for each seat.
+- **Online** — Start a game, open the menu and choose **Play online**.
+  Friends choose **Join a game** and enter the code. Flutter clients use
+  Revision rooms over WebSocket. Old TypeScript WebRTC sessions cannot join.
+- **Offline** — Open the game online first and let it cache. Local games
+  save in this browser. Add the game to your home screen to open it directly.
+- **Returning players** — On the same origin and browser profile, Flutter
+  imports compatible local saves from the TypeScript client once. Imported
+  games are kept as named saves. The original records are left in place.
 
 ## Development
 
-There is no build step: the browser loads the TypeScript in `src/` directly,
-served by [revision](https://revision.studio), which strips the types.
-See `AGENTS.md` for running a live session of the working tree.
+Revision serves only `site/`. The homepage is plain HTML, CSS and JavaScript.
+The [Flutter project](tv/README.md) in `tv/` is the game for web and native
+platforms. Edit `tv/web/` and `tv/lib/`, then rebuild the generated `site/app/`.
+Serve `site/` at the domain root so the game has the correct base URL.
 
-```bash
-npm install                        # tsc and Node types (nothing here is served)
-npm run check                      # type-check, then the tests
-npm test                           # engine tests, including full computer-vs-computer games
-git config core.hooksPath .githooks  # once per clone: check types, tests and code budget before each push
+```sh
+(cd tv && flutter analyze && flutter test)
+sh tv/tool/web.sh
 ```
 
-| Path | What |
-| --- | --- |
-| `src/engine/` | Pure TypeScript rules shared by browser and server: `rules.ts` (state reducer), `map.ts` (grid maps, generator, seas), `ai.ts`, `host.ts` (applies actions, paces computer turns), `protocol.ts` |
-| `src/net/` | `room.ts` (the shared room of a network game and its permission rules, pure), `net.ts` (WebRTC runtime: hosting, joining, heartbeats, autopilot, handoff and failover) |
-| `src/client/` | `renderer.ts` (canvas map, cached board layer, animations, pinch/pan, portrait rotation), `game-ui.ts` (HUD and phase panels), `setup-ui.ts`, `session.ts` (local and network sessions), `audio.ts` + `music.ts` (Web Audio) |
-| `icons/`, `manifest.webmanifest` | The installed app's icons and manifest |
-| `legacy/` | The original 2010 prototype this grew from |
-| `tv/` | A Flutter port for Android TV, played with the remote (see `tv/README.md`) |
+The web build uses Flutter, rsync and macOS afconvert for changed audio.
+Commit the generated app with its source. The homepage and game cache
+independently. The game applies updates on the title screen.
 
-The game state is plain JSON and every change goes through
-`apply(state, action)`, so the same engine runs pass-and-play and, on the host's device,
-multi-device games for everyone.
+`src/` contains the retired TypeScript version. Its engine remains a
+reference for the parity tests. Run `npm ci` and `npm run check` to check
+the reference code. Neither it nor the 2010 prototype in `legacy/` is public.
 
-### Deploying
+## Publishing
 
-Push to revision: `git push revision master` serves it at
-https://conquest.creationix.com/ (also conquest.revision.site), and any other branch at
-`conquest--<branch>.revision.site`. Revision's service worker keeps the game
-working offline; a new version waits until the home screen to load.
+See AGENTS.md for the live preview. Push `master` to the `revision` remote
+to deploy to conquest.creationix.com. Check the homepage, the game at
+`/app/`, and offline reload before release.

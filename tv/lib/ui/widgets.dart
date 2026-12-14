@@ -178,8 +178,12 @@ class _FocusFrameState extends State<FocusFrame> {
       duration: const Duration(milliseconds: 120),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
+        constraints: BoxConstraints(minHeight: keys ? 0 : 48),
         padding: padding,
         decoration: BoxDecoration(
+          gradient: primary && enabled
+              ? LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(fill, white, .15)!, fill])
+              : null,
           color: fill,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
@@ -407,7 +411,7 @@ class _TvSpinnerState<T> extends State<TvSpinner<T>> {
     },
     onKeyEvent: _onKey,
     // Lit from the focus node itself, as for buttons.
-    child: Builder(builder: (context) => _body(Focus.of(context).hasPrimaryFocus)),
+    child: ValueListenableBuilder<bool>(valueListenable: InputMode.keyboard, builder: (context, keys, _) => _body(Focus.of(context).hasPrimaryFocus)),
   );
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
@@ -432,7 +436,7 @@ class _TvSpinnerState<T> extends State<TvSpinner<T>> {
     final w = widget;
     final i = w.values.indexOf(w.value);
     final canLeft = w.wrap || i > 0, canRight = w.wrap || i < w.values.length - 1;
-    final stacked = w.values.any((v) => w.show(v).length > 14);
+    final stacked = (!InputMode.keyboard.value && w.help != null) || w.values.any((v) => w.show(v).length > 14);
     final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -441,7 +445,7 @@ class _TvSpinnerState<T> extends State<TvSpinner<T>> {
           w.label,
           style: const TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w500),
         ),
-        if (w.help != null && focused) Text(w.help!, style: tSmall),
+        if (w.help != null && (focused || !InputMode.keyboard.value)) Text(w.help!, style: tSmall),
       ],
     );
     final value = Text(
@@ -449,12 +453,22 @@ class _TvSpinnerState<T> extends State<TvSpinner<T>> {
       textAlign: TextAlign.center,
       style: TextStyle(fontSize: stacked ? 14.5 : 16, fontWeight: FontWeight.w700),
     );
-    Widget arrow(String t, bool on) => Text(
-      t,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: focused && on ? accent : muted.withValues(alpha: on ? 0.8 : 0.25),
+    Widget arrow(String t, bool on) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _step(t == '‹' ? -1 : 1),
+      child: SizedBox(
+        width: InputMode.keyboard.value ? null : 32,
+        height: InputMode.keyboard.value ? null : 30,
+        child: Center(
+          child: Text(
+            t,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: focused && on ? accent : muted.withValues(alpha: on ? 0.8 : 0.25),
+            ),
+          ),
+        ),
       ),
     );
     return GestureDetector(
@@ -590,7 +604,7 @@ class _SoundSettingsState extends State<SoundSettings> {
       help: 'A quiet background during the game.',
       onChanged: (on) => setState(() => Sound.setAmbience(on)),
     );
-    return widget.row
+    return widget.row && MediaQuery.sizeOf(context).width >= 560
         ? Row(
             children: [
               Expanded(child: level),

@@ -55,3 +55,5 @@ abstract final class PageSound {
 
 /// The page may reload to a new version while [idle]: only a page has versions.
 void setIdle(bool idle) {}
+
+String? legacyValue(String key) => null;

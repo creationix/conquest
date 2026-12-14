@@ -184,3 +184,6 @@ void setIdle(bool idle) {
   final f = globalContext.getProperty<JSAny?>('conquestIdle'.toJS);
   if (f.isA<JSFunction>()) (f as JSFunction).callAsFunction(null, idle.toJS);
 }
+
+/// Saves from the retired TypeScript client live outside Flutter preferences.
+String? legacyValue(String key) => web.window.localStorage.getItem(key);

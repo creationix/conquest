@@ -2,6 +2,7 @@
 // game, names are kept and never repeated, and a finished game is let go.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
@@ -16,6 +17,25 @@ GameState game(String seed, {int people = 2}) {
 }
 
 void main() {
+  test('import TypeScript saves once and keep the current Flutter game', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    final current = Store.newGame(game('current'));
+    final source = {
+      'conquest-games': jsonEncode([
+        for (final id in ['missing', 'old']) SavedGame(id: id, name: 'Family', named: false, played: 123, year: 1, humans: [0]).toJson(),
+      ]),
+      'conquest-game:old': File('test/browser_save.json').readAsStringSync(),
+    };
+    await Store.importBrowserGames((k) => source[k]);
+    expect(Store.unsaved!.id, current);
+    expect(Store.games().last.name, 'Family');
+    expect(Store.loadGame('web-old')!.settings.seed, 'ALPHA1');
+    Store.deleteGame('web-old');
+    await Store.importBrowserGames((k) => source[k]);
+    expect(Store.games().single.id, current);
+  });
+
   test('the game saved before there was a list becomes the unsaved game', () async {
     final old = game('family');
     SharedPreferences.setMockInitialValues({'game': jsonEncode(old.toJson())});

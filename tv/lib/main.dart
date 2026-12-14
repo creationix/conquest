@@ -61,37 +61,42 @@ class ConquestApp extends StatelessWidget {
   );
 }
 
-/// Lays the game out on a screen at least 960x540 (a 1080p TV at 2x), stretched
-/// to the window's shape, and scales it to fill the window: on a TV that is
-/// exactly 1:1; an iPad (4:3) or a browser window of any shape gets a taller or
-/// wider screen with the same size of type. Held upright (a phone in portrait),
-/// it is laid out 440 wide and as tall as the screen's shape.
+/// Keep TV geometry, but let phones use their logical pixels and tablets
+/// show more board and controls. Keep the same subtree through rotation.
 class DesignScale extends StatelessWidget {
-  static const landscape = Size(960, 540);
-  static const portraitWidth = 440.0;
   final Widget child;
   const DesignScale({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final size = mq.size;
-    if (size.isEmpty) return child;
-    final scale = size.height > size.width ? size.width / portraitWidth : math.min(size.width / landscape.width, size.height / landscape.height);
-    // Within 2% of the design (a TV): leave it untouched.
-    if ((scale - 1).abs() < 0.02) return child;
-    final design = size / scale;
-    return FittedBox(
-      child: SizedBox.fromSize(
-        size: design,
-        child: MediaQuery(
-          // Rasterize the map at the window's real resolution, not the design's.
-          data: mq.copyWith(size: design, devicePixelRatio: mq.devicePixelRatio * scale),
-          child: child,
-        ),
+  Widget build(BuildContext context) => ColoredBox(
+    color: bg,
+    child: SafeArea(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final mq = MediaQuery.of(context);
+          final size = box.biggest;
+          if (size.isEmpty) return const SizedBox.shrink();
+          final portrait = size.height > size.width;
+          final compact = size.shortestSide < 540;
+          final scale = portrait
+              ? size.width / size.width.clamp(360.0, 680.0)
+              : compact
+              ? math.min(1.0, math.min(size.width / 740, size.height / 350))
+              : math.min(size.width / 960, size.height / 540);
+          final design = size / scale;
+          return FittedBox(
+            child: SizedBox.fromSize(
+              size: design,
+              child: MediaQuery(
+                data: mq.copyWith(size: design, devicePixelRatio: mq.devicePixelRatio * scale),
+                child: child,
+              ),
+            ),
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
 }
 
 enum _Screen { title, games, setup, game, leaving, replacing, join, rejoining }

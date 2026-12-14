@@ -1,61 +1,96 @@
-// How to play, scrolled with the remote's up and down.
-
+// A guide to choosing a level, or a field guide for the current game.
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../engine/types.dart';
+import 'setup_screen.dart' show levelNames;
 import 'widgets.dart';
 
-/// The rules, for one level (1 Beginner to 4 Expert) or, with none, for all of them.
-List<(String, String)> rulesFor(int? level) {
-  final all = level == null;
-  final lv = level ?? 4;
-  bool at(int l) => lv >= l;
-  String only(int l, String name) => all ? ' ($name+)' : '';
-  final steps = <String>[
-    'Development (from year 2): spend your stockpile on cities${at(3) ? ', weapons and boats' : ' and weapons'}.',
-    'Production: every resource site you own adds to your stockpile. A city doubles the production of its land and your neighboring lands. Pastures breed horses. In the first year, everyone places their stockpile: lose that land and the conqueror takes it all.',
-    if (at(2)) 'Trading (3+ lords${all ? ', Intermediate+' : ''}): make deals out loud, then record them. Nothing is binding!',
-    'Shipment: move your stockpile somewhere safer${at(4) ? (all ? ' (Expert: or move a weapon, horse or boat)' : ', or move a weapon, horse or boat') : ''}.',
-    'Conquest: each lord may attack twice. The second attack may instead move the stockpile.',
-  ];
+List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = true}) {
+  final overview = settings == null;
+  final level = settings?.level ?? 4;
+  final goods = level >= 2;
+  final boats = level >= 3;
+  final trade = goods && lords >= 3;
+  final chance = settings?.chance;
+  final target = settings?.citiesToWin ?? 3;
   return [
     (
-      '',
-      'Conquest is a game of land, wealth and war for 2 to 7 lords. Be the first to own enough cities (3 by default) at the end of a year. Cities you capture count too.',
+      'How to win',
+      'End a year with at least $target cities${overview ? ' (the default goal)' : ''} and more than any rival. Captured cities count. If the leaders tie, play another year. You also win immediately as the last lord standing.',
+    ),
+    if (!overview)
+      switch (level) {
+        1 => ('Your first city', 'Save 4 gold. Build beside a gold site to double its income, or on a threatened border for 2 more defense.'),
+        2 => (
+          'Plan your purchases',
+          'Use iron and coal for a weapon so you can save gold for cities.${trade ? ' If you lack one good, try a trade before the next year.' : ''}',
+        ),
+        3 => ('Watch the coast', 'Check which shores share a sea. A boat can reach a rival across the water even if none of your lands touch theirs.'),
+        _ => ('Plan your shipment', 'You get one move before combat. Decide whether your stockpile needs shelter or a border needs reinforcements.'),
+      },
+    if (overview) ...[
+      ('Choose a level', 'Each level adds new choices. Set Chance separately to decide how much luck matters.'),
+      ('Beginner', 'Learn to surround a land. Spend gold on cities and weapons. Pastures breed horses. There is no trading.'),
+      ('Intermediate', 'Add iron, coal and timber. Use them instead of gold for some purchases. With at least three lords, you can trade goods.'),
+      ('Advanced', 'Build boats to attack across water. A boat can carry a horse and a weapon. Watch your coast even when your borders are secure.'),
+      ('Expert', 'Use Shipment to move a weapon, horse or boat instead of your stockpile. Reinforce a border before anyone attacks.'),
+    ],
+    (
+      keys ? 'Using the remote' : 'Choosing a land',
+      keys
+          ? 'Move with the arrows. Press OK to choose the highlighted land or action. Use Left and Right to change settings. Back retraces a step or opens the menu.'
+          : 'Tap a land to inspect it. Tap it again to choose it, or use the action panel. Tap water to clear your choice. Pinch to zoom and drag to explore. Pinch inward to see the whole board.',
     ),
     (
-      'Choosing lands',
-      'Lords take turns claiming territories until the map is full (or the lands are dealt out fairly). Lands with resource sites (${at(2) ? 'gold, iron, coal, timber, horses' : 'gold and horses'}) are the most valuable; lands next to your own are easier to defend.',
+      'Your first year',
+      '${settings?.selection == 'deal'
+              ? 'Check the lands you were dealt.'
+              : overview
+              ? 'Take turns claiming lands or deal them out at setup.'
+              : 'Take turns claiming lands until the map is full.'} Look for ${goods ? 'gold, iron, coal, timber and pastures' : 'gold and pastures'}. A cluster of your lands can defend one another.\n\n'
+          'Start with Production. Place your stockpile somewhere well defended. Whoever takes that land gets all your stored goods. The first lord moves to the back of the line each new year.',
     ),
     (
-      'Each year',
-      '${[for (var i = 0; i < steps.length; i++) '${i + 1}. ${steps[i]}'].join('\n')}\n'
-          'With medium or high chance, production${at(2) ? ', trading' : ''} and shipment may be skipped some years.',
+      'Development · from year 2',
+      'Spend the goods you saved last year. Each land holds one city, one weapon and one horse at most.\n\n'
+          'City · 4 gold${goods ? ' or 1 each of gold, iron, coal and timber' : ''}\n'
+          'Weapon · 2 gold${goods ? ' or 1 iron and 1 coal' : ''}'
+          '${boats ? '\nBoat · 3 gold or 3 timber at a free berth on your coast' : ''}',
     ),
     (
-      'Costs',
-      'Weapon: 2 gold${at(2) ? ', or 1 iron + 1 coal${only(2, 'Intermediate')}' : ''}.\n'
-          'City: 4 gold${at(2) ? ', or 1 gold + 1 iron + 1 coal + 1 timber' : ''}.\n'
-          '${at(3) ? 'Boat${only(3, 'Advanced')}: 3 gold, or 3 timber.\n' : ''}'
-          'Only one city, one weapon and one horse fit in a territory.',
+      'Production',
+      'Each goods site gives you one unit. A city doubles that yield on its land and your bordering lands. Each pasture breeds one horse if there is room there or on connected land you own.',
     ),
-    (
-      'Battle',
-      'Defense: 1 for the land itself, plus 1 for each bordering land of the same owner. Horses add 1, cities 2, weapons 3 (in the land and in its bordering lands of the same owner)${at(3) ? ', and each boat in the land adds 2' : ''}.\n\n'
-          'Attack: 1 for each of your lands bordering the target, plus the horses, cities and weapons in them. You can bring one extra force: a horse from two lands away (it may pick up a weapon on the way)${at(3) ? ', or a boat (+2) that may carry a horse and a weapon across the water' : ''}.\n\n'
-          'Other lords with forces next to the target choose to help the attacker, help the defender, or stay out.\n\n'
-          'Chance: Low: the stronger side always wins, ties go to the attacker. Medium: ties are a coin toss. High: odds are in proportion to strength. If you lose (medium or high), anything you brought is lost and your turn ends.\n\n'
-          'Win a battle and you take everything in the land: its site, city, weapon, horse${at(3) ? ', boats' : ''} and even a stockpile.',
-    ),
-    if (all)
+    if (trade)
       (
-        'Levels',
-        'Beginner: only gold and horses, and no trading. Intermediate: all five resources. Advanced: adds boats. Expert: weapons, horses and boats can also be shipped.',
+        'Trading · three or more lords',
+        'Offer goods and say what you want in return. Accepting swaps the goods immediately. If you send the same offer to several lords, only the first can accept. Mark yourself ready when done.',
       ),
     (
-      'The remote',
-      'Arrows move the cursor over the map; the prompt on the right follows it. OK on the map jumps to the prompt\'s main button; OK again does it. '
-          'Right from the map\'s edge, or left from the prompt, moves between them. Settings change with left and right. Back steps back, and opens the menu.',
+      'Shipment',
+      'Move your stockpile to any other land you own, or pass.'
+          '${level == 4 ? '\n\n${overview ? 'At Expert, you' : 'You'} can instead move one piece between your lands. A weapon moves one step. A horse moves up to two steps through your lands and can pick up a weapon. A boat sails to a free berth on the same sea and can carry a horse and a weapon.' : ''}',
+    ),
+    (
+      'Conquest',
+      'You have two attacks. You can spend one of them to move your stockpile. Look at the odds before committing. Other lords bordering the target can support either side or sit out.\n\n'
+          'Win and you take the land and everything on it. If you lose, the pieces you brought are gone and you cannot attack again this turn.',
+    ),
+    (
+      'Counting strength',
+      'Count 1 for each of your lands bordering the target. The defender counts the target too. On those lands add 1 per horse, 2 per city and 3 per weapon.${boats ? ' Boats on the target add 2 each to defense.' : ''}\n\n'
+          'You may bring one force. If you win, it moves into the captured land. A horse can come from two steps away and carry a weapon.${boats ? ' A boat adds 2 and can bring a horse and a weapon across the same sea.' : ''} Nearby pieces already counted never score twice.',
+    ),
+    (
+      'Chance',
+      [
+        if (overview || chance == 'low') 'Low · The stronger side wins. The attacker wins ties.',
+        if (overview || chance == 'medium') 'Medium · The stronger side wins. Ties are a coin toss.',
+        if (overview || chance == 'high') 'High · Your share of the total strength is your chance to win. An attack of 6 against 4 wins 60% of the time.',
+        if (chance != 'low')
+          '${overview ? 'On Medium and High, ' : ''}Production${trade ? ', Trading' : ''} and Shipment each have a 1 in 4 chance of being skipped. The first Production always happens.',
+      ].join('\n\n'),
     ),
   ];
 }
@@ -64,8 +99,9 @@ class RulesView extends StatefulWidget {
   final VoidCallback onClose;
 
   /// The game's level, to leave out what it doesn't use; null shows every level.
-  final int? level;
-  const RulesView({super.key, required this.onClose, this.level});
+  final Settings? settings;
+  final int lords;
+  const RulesView({super.key, required this.onClose, this.settings, this.lords = 7});
   @override
   State<RulesView> createState() => _RulesViewState();
 }
@@ -102,7 +138,7 @@ class _RulesViewState extends State<RulesView> {
     padding: const EdgeInsets.symmetric(vertical: 24),
     child: Container(
       width: fitWidth(context, 640),
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 18),
+      padding: EdgeInsets.symmetric(horizontal: isPortrait(context) ? 16 : 28, vertical: 16),
       decoration: BoxDecoration(
         color: const Color(0xff102c38),
         borderRadius: BorderRadius.circular(22),
@@ -111,35 +147,41 @@ class _RulesViewState extends State<RulesView> {
       child: Focus(
         autofocus: true,
         onKeyEvent: _key,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.level == null ? 'How to play' : 'How to play · ${const {1: 'Beginner', 2: 'Intermediate', 3: 'Advanced', 4: 'Expert'}[widget.level]}',
-              style: tTitle.copyWith(fontSize: 26),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: SingleChildScrollView(
-                controller: _scroll,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (h, body) in rulesFor(widget.level)) ...[
-                      if (h.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 14, bottom: 4),
-                          child: Text(h, style: tTitle.copyWith(fontSize: 18, color: accent)),
-                        ),
-                      Text(body, style: tBody),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: InputMode.keyboard,
+          builder: (context, keys, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.settings == null ? 'How to play' : 'How to play · ${levelNames[widget.settings!.level]}',
+                style: tTitle.copyWith(fontSize: isPortrait(context) ? 21 : 26),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (h, body) in rulesFor(widget.settings, lords: widget.lords, keys: keys)) ...[
+                        if (h.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 14, bottom: 4),
+                            child: Text(h, style: tTitle.copyWith(fontSize: 18, color: accent)),
+                          ),
+                        Text(body, style: tBody),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text('Up and down to scroll · OK or Back to close', textAlign: TextAlign.center, style: tSmall),
-          ],
+              const SizedBox(height: 10),
+              if (keys)
+                Text('Up and down to scroll · OK or Back to close', textAlign: TextAlign.center, style: tSmall)
+              else
+                TvButton('Close', primary: true, onPressed: widget.onClose),
+            ],
+          ),
         ),
       ),
     ),

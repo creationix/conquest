@@ -16,6 +16,7 @@ import '../engine/rng.dart';
 import '../engine/rules.dart';
 import '../engine/types.dart';
 import '../net/room.dart';
+import '../platform/platform.dart' show legacyValue;
 
 class Lobby {
   Settings settings;
@@ -47,9 +48,39 @@ class Store {
     try {
       _prefs = await SharedPreferences.getInstance();
       _migrate();
+      if (kIsWeb) await importBrowserGames(legacyValue);
     } catch (_) {
       // Without storage the game still runs; it just isn't saved.
     }
+  }
+
+  /// Both clients wrote v1 game states. Keep the originals intact, preserve
+  /// Flutter saves, and don't bring back a game the player later deletes.
+  static Future<void> importBrowserGames(String? Function(String) read) async {
+    final prefs = _prefs!;
+    if (prefs.getBool('importedBrowserGames') == true) return;
+    final raw = read('conquest-games');
+    final entries = raw == null ? [] : jsonDecode(raw) as List;
+    final all = games();
+    for (final entry in entries) {
+      final SavedGame game;
+      final GameState state;
+      try {
+        game = SavedGame.fromJson(entry as Map<String, dynamic>);
+        final data = jsonDecode(read('conquest-game:${game.id}')!) as Map<String, dynamic>;
+        if (data['v'] != 1) continue;
+        state = GameState.fromJson(data);
+        if (state.phase == 'over') continue;
+      } catch (_) {
+        continue; // One broken or missing save must not hide the others.
+      }
+      final id = 'web-${game.id}';
+      if (all.any((g) => g.id == id)) continue;
+      if (!await prefs.setString('game:$id', jsonEncode(state.toJson()))) return;
+      all.add(SavedGame(id: id, name: game.name, named: true, played: game.played, year: state.year, humans: game.humans));
+      if (!await prefs.setString('games', jsonEncode(all.map((g) => g.toJson()).toList()))) return;
+    }
+    await prefs.setBool('importedBrowserGames', true);
   }
 
   static Lobby loadLobby() {

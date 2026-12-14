@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Conquest · A strategy game for 2–7 players</title>
+  <meta name="description" content="Claim territory, strike deals and build cities in Conquest. Play free in your browser, solo against computer lords or with friends on one screen or online.">
+  <meta name="theme-color" content="#071f28">
+  <link rel="canonical" href="https://conquest.creationix.com/">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta property="og:title" content="Conquest · Land, wealth &amp; war">
+  <meta property="og:description" content="A turn-based strategy game for 2–7 players. Play free in your browser.">
+  <meta property="og:image" content="https://conquest.creationix.com/images/harbor.jpg">
+  <meta property="og:url" content="https://conquest.creationix.com/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    navigator.serviceWorker?.register('/_revision/sw.js?skip=app/', {scope: '/'}).catch(() => {});
+    // Older home-screen installations launched at the site root.
+    if (navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
+      location.replace('app/' + location.search + location.hash);
+    }
+  </script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M17 2v11h-4v8h-3V14H3v18h11v-5a4 4 0 0 1 8 0v5h11V14h-7v7h-3v-8h-4V9l10-3z"/></svg>Conquest</a>
+    <nav aria-label="Main"><a href="#game">How to play</a><a href="#devices">Get the game</a><a class="quick" href="app/">Play now <span aria-hidden="true">↗</span></a></nav>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <img class="scene" src="images/harbor.jpg" width="1984" height="793" alt="" fetchpriority="high">
+    <div class="wrap">
+      <p class="kicker">Land, wealth &amp; war</p>
+      <h1>Conquest</h1>
+      <p class="intro">Claim a coast, strike a deal, or take a rival’s city. Who will hold the most cities at year’s end?</p>
+      <a class="play" href="app/"><svg viewBox="0 0 16 18" aria-hidden="true"><path d="M2 1 15 9 2 17Z"/></svg>Play in browser</a>
+      <p class="facts">Free to play <b>✦</b> 2–7 players <b>✦</b> Turn-based</p>
+    </div>
+  </section>
+  <section class="wrap tour" id="game">
+    <div>
+      <p class="kicker">How to play</p>
+      <h2>Three cities to win</h2>
+      <p>Build them yourself or capture them. Reach the goal and finish the year ahead of every rival. A tie buys everyone another year.</p>
+      <div class="choices" aria-label="Gameplay screenshots" role="group">
+        <button aria-pressed="true" data-image="build" data-alt="Red choosing where to build on the island of Hollowridge"><span>01</span>Build a city</button>
+        <button aria-pressed="false" data-image="trade" data-alt="Red weighing an offer of two coal for one timber"><span>02</span>Trade with a rival</button>
+        <button aria-pressed="false" data-image="attack" data-alt="Red bringing a horse to Eberfell for a 63 percent chance of capturing it"><span>03</span>Take a territory</button>
+      </div>
+    </div>
+    <figure>
+      <a class="preview" href="images/build.png"><img id="shot" src="images/build.png" width="1920" height="1080" alt="Red choosing where to build in Hollowridge"></a>
+      <figcaption aria-live="polite">A city doubles production on its land and the neighboring lands you own.</figcaption>
+    </figure>
+  </section>
+  <section class="ways">
+    <div class="wrap">
+      <div><h3>Play solo</h3><p>Start with gold and horses on Beginner. Work up to Expert to move reinforcements by land and sea.</p></div>
+      <div><h3>Share a screen</h3><p>Choose Person for each friend during setup. Pass the device or remote as the turn moves around the table.</p></div>
+      <div><h3>Play online</h3><p>Start a game and choose <strong>Play online</strong> from the menu. Friends can enter your code under <strong>Join a game</strong>.</p></div>
+    </div>
+  </section>
+  <section class="wrap devices" id="devices">
+    <p class="kicker">Get the game</p>
+    <h2>Conquest on your screen</h2>
+    <p>Play in your browser today. Open the game and add it to your home screen for offline play on one device.</p>
+    <div class="platforms">
+      <article>
+        <div class="hardware apple">
+          <a class="preview" href="images/tablet.png"><img loading="lazy" src="images/tablet.png" alt="iPad layout with the attack menu below the map"></a>
+          <a class="preview" href="images/phone.png"><img loading="lazy" src="images/phone.png" alt="iPhone layout showing building choices in Draburg"></a>
+        </div>
+        <h3>iPhone &amp; iPad</h3><p>App Store <b>·</b> Coming soon</p>
+      </article>
+      <article>
+        <div class="hardware android"><a class="preview" href="images/android.png"><img loading="lazy" src="images/android.png" alt="Android phone in landscape showing the map and attack options side by side"></a></div>
+        <h3>Android phones &amp; tablets</h3><p>Google Play <b>·</b> Coming soon</p>
+      </article>
+      <article>
+        <div class="hardware tv"><a class="preview" href="images/tv.png"><img loading="lazy" src="images/tv.png" alt="Conquest on Android TV with seven lords and the remote cursor"></a></div>
+        <h3>Android TV</h3><p>Google Play <b>·</b> Coming soon</p>
+      </article>
+    </div>
+    <a class="play" href="app/">Play in browser <span aria-hidden="true">→</span></a>
+  </section>
+</main>
+<footer class="wrap"><a href="#">Conquest ↑</a><a href="#game">How to play</a><a href="app/">Play now</a></footer>
+<dialog aria-label="Gameplay screenshot"><button aria-label="Close preview">×</button><img alt=""></dialog>
+</body>
+</html>

@@ -827,7 +827,7 @@ class _GameScreenState extends State<GameScreen> {
                         ),
                       )
                     : Padding(
-                        padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
+                        padding: MediaQuery.sizeOf(context).height < 540 ? const EdgeInsets.all(6) : const EdgeInsets.fromLTRB(22, 12, 22, 12),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -842,7 +842,7 @@ class _GameScreenState extends State<GameScreen> {
               if (handoff != null) _handoffView(handoff.$1, handoff.$2),
               if (_gameOver && s.phase == 'over' && !_menu) _gameOverView(),
               if (_menu && !_rules) _menuView(),
-              if (_rules) RulesView(level: s.settings.level, onClose: () => setState(() => _rules = false)),
+              if (_rules) RulesView(settings: s.settings, lords: s.players.where((p) => p.alive).length, onClose: () => setState(() => _rules = false)),
             ],
           ),
         ),
@@ -855,7 +855,7 @@ class _GameScreenState extends State<GameScreen> {
   double _portraitMapHeight() {
     final size = MediaQuery.sizeOf(context);
     final map = (size.width - 20) * s.map.height / s.map.width;
-    return math.min(size.height * 0.62, map + 110);
+    return math.min(size.height * 0.62, map + 128);
   }
 
   Widget _mapArea(_Panel panel) {
@@ -909,7 +909,13 @@ class _GameScreenState extends State<GameScreen> {
 
   Widget _topBar() {
     final cur = currentPlayer(s);
-    final phases = [if (s.year > 1) 'development', 'production', if (s.settings.level > 1) 'trade', 'shipment', 'conquest'];
+    final phases = [
+      if (s.year > 1) 'development',
+      'production',
+      if (s.settings.level > 1 && s.players.where((p) => p.alive).length >= 3) 'trade',
+      'shipment',
+      'conquest',
+    ];
     // While the harvest is shown, it is still production here.
     final phase = _harvest != null ? 'production' : s.phase;
     final roster = Align(
@@ -1002,7 +1008,7 @@ class _GameScreenState extends State<GameScreen> {
           ],
         ),
         const SizedBox(width: 10),
-        if (s.phase != 'select' && s.phase != 'over')
+        if (MediaQuery.sizeOf(context).height >= 540 && s.phase != 'select' && s.phase != 'over')
           Row(
             children: [
               for (final p in phases)
@@ -1024,11 +1030,13 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget _rosterChip(Player p, bool acting) {
+    final compact = MediaQuery.sizeOf(context).shortestSide < 540;
+    final crowded = compact && s.players.length > 4;
     return Opacity(
       opacity: p.alive ? 1 : 0.4,
       child: Container(
-        margin: const EdgeInsets.only(left: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        margin: EdgeInsets.only(left: compact ? 3 : 6),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 8, vertical: 4),
         decoration: BoxDecoration(
           color: acting ? lordDark(p.color) : chip.withValues(alpha: 0.7),
           borderRadius: BorderRadius.circular(10),
@@ -1039,7 +1047,7 @@ class _GameScreenState extends State<GameScreen> {
           children: [
             Dot(lordFill(p.color)),
             const SizedBox(width: 5),
-            if (acting || s.players.length <= 4)
+            if (compact ? !crowded && (acting || s.players.length <= 3) : acting || s.players.length <= 4)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 110),
                 child: Text(
@@ -1049,16 +1057,18 @@ class _GameScreenState extends State<GameScreen> {
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: textColor),
                 ),
               ),
-            if (p.ai && s.players.length <= 4) ...[const SizedBox(width: 3), const GameIcon('computer', size: 13, color: muted)],
+            if (!compact && p.ai && s.players.length <= 4) ...[const SizedBox(width: 3), const GameIcon('computer', size: 13, color: muted)],
             const SizedBox(width: 6),
             const GameIcon('city', size: 13, color: accent),
             Text(
               '${cityCount(s, p.id)}',
               style: const TextStyle(fontSize: 13, color: textColor, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(width: 5),
-            const GameIcon('shield', size: 12, color: muted),
-            Text('${territoriesOf(s, p.id).length}', style: const TextStyle(fontSize: 13, color: muted)),
+            if (!crowded) ...[
+              const SizedBox(width: 5),
+              const GameIcon('shield', size: 12, color: muted),
+              Text('${territoriesOf(s, p.id).length}', style: const TextStyle(fontSize: 13, color: muted)),
+            ],
           ],
         ),
       ),
@@ -1101,33 +1111,39 @@ class _GameScreenState extends State<GameScreen> {
     if (ts.horse) add('horse', 'Horse');
     if (ts.boats.isNotEmpty) add('boat', ts.boats.length > 1 ? '${ts.boats.length} boats' : 'Boat');
     if (ts.owner >= 0 && _player(ts.owner).stockpile == t) add('stockpile', 'Stockpile (${_player(ts.owner).stock.total})', accent);
-    return Row(
-      children: [
-        Dot(_color(ts.owner)),
-        const SizedBox(width: 6),
-        Text(
-          _tname(t),
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textColor),
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          children: [
+            Dot(_color(ts.owner)),
+            const SizedBox(width: 6),
+            Text(
+              _tname(t),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: textColor),
+            ),
+            const SizedBox(width: 6),
+            Text(ts.owner < 0 ? 'unclaimed' : _player(ts.owner).name, style: tSmall),
+            const SizedBox(width: 12),
+            const GameIcon('shield', size: 14, color: muted),
+            Text(
+              ' ${defense(s, t)}',
+              style: const TextStyle(fontSize: 13, color: textColor, fontWeight: FontWeight.w700),
+            ),
+            ...bits,
+          ],
         ),
-        const SizedBox(width: 6),
-        Text(ts.owner < 0 ? 'unclaimed' : _player(ts.owner).name, style: tSmall),
-        const SizedBox(width: 12),
-        const GameIcon('shield', size: 14, color: muted),
-        Text(
-          ' ${defense(s, t)}',
-          style: const TextStyle(fontSize: 13, color: textColor, fontWeight: FontWeight.w700),
-        ),
-        ...bits,
-      ],
+      ),
     );
   }
 
   Widget _panelBox(List<Widget> children) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: 0.88,
-    minScaleFactor: 0.88,
+    maxScaleFactor: isPortrait(context) ? 1.15 : 0.88,
+    minScaleFactor: isPortrait(context) ? 1 : 0.88,
     child: Container(
       decoration: BoxDecoration(
-        color: panel,
+        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xff163947), panel], stops: [0, .55]),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: line),
       ),
@@ -1528,7 +1544,7 @@ class _GameScreenState extends State<GameScreen> {
   _Panel _renderWaiting({int? recapFor}) {
     final cur = currentPlayer(s);
     String title;
-    var sub = 'Use the arrows to look around the map. Back opens the menu.';
+    var sub = InputMode.keyboard.value ? 'Use the arrows to look around the map. Back opens the menu.' : 'Tap a land to inspect it. Pinch to zoom in or out.';
     switch (s.phase) {
       case 'over':
         title = s.winner >= 0 ? '${_lordName(s.winner)} rules the land!' : 'Game over';

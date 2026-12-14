@@ -160,14 +160,10 @@ Each is one page of Markdown. Read it before the work it's about, not all of the
 
 ## This project
 
-- Conquest is a game: zoom is **like a native app** (no browser zoom; the app handles its own gestures).
-- Network games use revision's `/_revision/peer.js` for signaling, loaded with a dynamic import so a plain copy of the
-  game still runs (without network games). `src/net/net.ts` types the parts of it that it uses.
-- It must keep running on an iPad mini 4 (Safari 15.8): no syntax or APIs newer than that without a fallback.
-- `legacy/` is the 2010 prototype, served as-is and left out of the service worker's download.
-- `tv/` is a Flutter (Dart) port for Android TV, iPad and macOS, not served at all (`exclude` in revision-config.json). Its engine is a
-  line-by-line port of `src/engine/` and must keep playing identically: after changing the rules or the computer lords,
-  port the change to `tv/lib/engine/`, regenerate `tv/test/parity_expected.json` with `node tv/tool/parity.ts`, and run
-  `flutter test` in `tv/`.
-- `app/` is that Flutter app built for the web (`sh tv/tool/web.sh`), served at `/app/` on trial beside the TypeScript game:
-  build output, never edited by hand. Its page registers its own service worker at `/app/`; the game at `/` skips `app/`.
+- Revision serves only `site/`. The homepage allows browser zoom. The Flutter game at `/app/` handles its own gestures like a native app.
+- `tv/` is the main Flutter project for web, Android TV, phones, tablets and macOS. Rebuild with `sh tv/tool/web.sh` after source changes.
+  Commit the generated `site/app/` output. Never edit it directly. The homepage worker skips `app/`, which has its own scoped worker.
+- `src/` is the retired TypeScript implementation and `legacy/` the 2010 prototype. Keep both outside the published root.
+- The Dart and TypeScript engines should play identically. After changes to the rules or computer lords, update both,
+  regenerate `tv/test/parity_expected.json` with `node tv/tool/parity.ts > tv/test/parity_expected.json` and run `flutter test` in `tv/`.
+- Support the iPad mini 4 (Safari 15.8). Avoid newer browser features without a fallback.

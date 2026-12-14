@@ -1,8 +1,9 @@
-# Conquest for Android TV
+# Conquest for Flutter
 
-A Flutter port of [Conquest](../README.md) made for the living room: the TV
-shows the map, and the remote plays it. Pass-and-play for 2 to 7 lords, with
-computer lords filling empty seats. (Network games stay in the web version.)
+This is the game for [the web](https://conquest.creationix.com/app/),
+Android TV, phones, tablets and macOS. Pass and play with 2 to 7 lords
+or choose **Play online** from the game menu to share a room code.
+From this directory, run `sh tool/web.sh` to rebuild `../site/app/`.
 
 ## Playing with the remote
 
@@ -31,7 +32,7 @@ fanfare) carry a sub-bass layer at 30–55 Hz that a soundbar or subwoofer can
 deliver; small TV speakers simply leave it out. Remote presses are tiny and
 nearly bass-free.
 
-Everything ships as WAV, not AAC: a MediaTek TV (a "Smart TV Pro", Android 14)
+The native builds use WAV. The web build uses AAC for smaller downloads. a MediaTek TV (a "Smart TV Pro", Android 14)
 decodes AAC on its audio DSP, which piled up errors and cut out all of the
 TV's sound. PCM goes around it.
 

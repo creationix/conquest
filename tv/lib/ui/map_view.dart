@@ -355,9 +355,11 @@ void _text(Canvas canvas, String text, Offset center, double size, Color color, 
         ..color = const Color(0xe606121a).withValues(alpha: 0.9 * color.a),
     );
     o.paint(canvas, center - Offset(o.width / 2, o.height / 2));
+    o.dispose();
   }
   final t = tp(null);
   t.paint(canvas, center - Offset(t.width / 2, t.height / 2));
+  t.dispose();
 }
 
 void _drawArrow(Canvas canvas, _View v, Offset a0, Offset b0, Color color, double progress) {
@@ -527,7 +529,11 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     if (_aimAt == null || _landAtCell(_aimAt!) != c) _aimAt = _centerOf(c);
   }
 
-  void _modeChanged() => setState(_wake);
+  void _modeChanged() {
+    _resetZoom();
+    setState(_wake);
+  }
+
   int _boardVersion = 0;
 
   @override
@@ -601,6 +607,7 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     widget.controller?.removeListener(_wake);
     _glowTimer?.cancel();
     _paceTimer?.cancel();
+    _zoom.dispose();
     _ticker.dispose();
     _board?.dispose();
     _base?.dispose();
@@ -672,12 +679,31 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     canvas.drawRRect(full, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, map.height.toDouble()), const [Color(0xff123a49), Color(0xff0a2230)]));
     canvas.save();
     canvas.clipRRect(full);
+    // Chart lines belong to the cached sea, never to the animation pass.
+    final grid = Path();
+    for (double x = 2; x < map.width; x += 4) {
+      grid
+        ..moveTo(x, 0)
+        ..lineTo(x, map.height.toDouble());
+    }
+    for (double y = 2; y < map.height; y += 4) {
+      grid
+        ..moveTo(0, y)
+        ..lineTo(map.width.toDouble(), y);
+    }
+    canvas.drawPath(
+      grid,
+      Paint()
+        ..color = const Color(0x0ea0dceb)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .045,
+    );
     // Little wave marks, seeded by position so they never jump around.
     final wave = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.06
       ..strokeCap = StrokeCap.round
-      ..color = const Color(0x1aa0dceb);
+      ..color = const Color(0x2ca0dceb);
     final waves = Path();
     for (var c = 0; c < map.cells.length; c++) {
       if (map.cells[c] != -1) continue;
@@ -693,7 +719,7 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     }
     canvas.drawPath(waves, wave);
     // Shallow water glow along the coast.
-    canvas.drawPath(_coast!, Paint()..color = const Color(0x1a5fc8d7));
+    canvas.drawPath(_coast!, Paint()..color = const Color(0x275fc8d7));
     canvas.drawPath(_land!, Paint()..color = const Color(0x1f78d7e1));
     canvas.restore();
 
@@ -857,6 +883,13 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
   }
 
   // -------------------------------------------------------------------------
+  // Transform the cached board together with its hit targets. Keep remote
+  // navigation at full extent so the cursor can never leave the viewport.
+  final _zoom = TransformationController();
+  void _resetZoom() {
+    if (!_zoom.value.isIdentity()) _zoom.value = Matrix4.identity();
+  }
+
   // Remote input
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
@@ -964,7 +997,7 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
         setState(() => _ownFocus = f);
         _wake();
       },
-      child: painter,
+      child: InputMode.keyboard.value ? painter : InteractiveViewer(transformationController: _zoom, maxScale: 3, child: painter),
     );
   }
 }
@@ -1003,7 +1036,9 @@ class _MapPainter extends CustomPainter {
     final v = st._view(size);
     final map = w.state.map;
     final dst = Rect.fromLTWH(v.origin.dx, v.origin.dy, map.width * v.scale, map.height * v.scale);
-    canvas.drawImageRect(board, Rect.fromLTWH(0, 0, board.width.toDouble(), board.height.toDouble()), dst, Paint()..filterQuality = FilterQuality.medium);
+    // The cached image already matches physical pixels. Zoom magnifies it,
+    // so bilinear filtering is sufficient without building mipmaps.
+    canvas.drawImageRect(board, Rect.fromLTWH(0, 0, board.width.toDouble(), board.height.toDouble()), dst, Paint()..filterQuality = FilterQuality.low);
     final now = _frameNow();
     final pulse = 0.5 + 0.5 * math.sin(now / 260);
 

@@ -129,6 +129,25 @@ void main() {
     await done(tester, session);
     session = await show(tester, play(st, 4, (s) => s.phase == 'conquest' && currentPlayer(s) == 0 && s.year >= 2));
     await snap(tester, 'p6-conquest');
+    await tester.tap(find.text('Menu'));
+    await settle(tester);
+    await tester.tap(find.text('How to play'));
+    await settle(tester);
+    await snap(tester, 'p7-expert-guide');
+    await tester.tap(find.text('Close'));
+    await settle(tester);
+    await tester.tap(find.text('Resume'));
+    await settle(tester);
+    for (final (name, size) in [
+      ('p8-phone-landscape', const Size(780, 360)),
+      ('p9-tablet-portrait', const Size(768, 1024)),
+      ('p10-tablet-landscape', const Size(1024, 768)),
+    ]) {
+      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = size * 2;
+      await settle(tester);
+      await snap(tester, name);
+    }
     await done(tester, session);
   });
 

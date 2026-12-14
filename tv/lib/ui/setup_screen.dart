@@ -14,7 +14,7 @@ import 'widgets.dart';
 const levelNames = {1: 'Beginner', 2: 'Intermediate', 3: 'Advanced', 4: 'Expert'};
 const levelHelp = {
   1: 'Only gold and horses, and no trading. Great for a first game.',
-  2: 'All five resources: gold, iron, coal, timber and horses.',
+  2: 'Adds iron, coal and timber. Trade goods with three or more lords.',
   3: 'Adds boats, so lords can cross the water.',
   4: 'Weapons, horses and boats can also be moved during shipment.',
 };
@@ -63,50 +63,56 @@ class TitleScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final latest = games.firstOrNull;
     return Center(
-      child: SizedBox(
-        width: fitWidth(context, 460),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(child: GameIcon('city', size: 64, color: accent)),
-            const SizedBox(height: 8),
-            const Text(
-              'Conquest',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1),
-            ),
-            const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
-            const SizedBox(height: 30),
-            if (online != null) ...[
-              TvButton(
-                'Back to online game $online',
-                sub: onlineNote ?? 'The game this device was in',
-                icon: 'person',
-                primary: true,
-                autofocus: true,
-                onPressed: onRejoin,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: SizedBox(
+          width: fitWidth(context, 460),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const CustomPaint(
+                painter: _Crest(),
+                child: Center(heightFactor: 1.6, child: GameIcon('city', size: 60, color: accent)),
               ),
-              const SizedBox(height: 12),
-            ],
-            if (latest != null) ...[
-              TvButton(
-                'Continue "${latest.name}"',
-                sub: describeGame(latest),
-                dots: humanDots(latest),
-                primary: online == null,
-                autofocus: online == null,
-                onPressed: () => onOpen(latest),
+              const SizedBox(height: 8),
+              const Text(
+                'Conquest',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1),
               ),
+              const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
+              const SizedBox(height: 30),
+              if (online != null) ...[
+                TvButton(
+                  'Back to online game $online',
+                  sub: onlineNote ?? 'The game this device was in',
+                  icon: 'person',
+                  primary: true,
+                  autofocus: true,
+                  onPressed: onRejoin,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (latest != null) ...[
+                TvButton(
+                  'Continue "${latest.name}"',
+                  sub: describeGame(latest),
+                  dots: humanDots(latest),
+                  primary: online == null,
+                  autofocus: online == null,
+                  onPressed: () => onOpen(latest),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
+              TvButton('New game', primary: latest == null && online == null, autofocus: latest == null && online == null, onPressed: onNew),
               const SizedBox(height: 12),
+              TvButton('Join a game', sub: 'Hosted on another device', onPressed: onJoin),
+              const SizedBox(height: 12),
+              TvButton('How to play', focusNode: rulesFocus, onPressed: onRules),
             ],
-            if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
-            TvButton('New game', primary: latest == null && online == null, autofocus: latest == null && online == null, onPressed: onNew),
-            const SizedBox(height: 12),
-            TvButton('Join a game', sub: 'Hosted on another device', onPressed: onJoin),
-            const SizedBox(height: 12),
-            TvButton('How to play', focusNode: rulesFocus, onPressed: onRules),
-          ],
+          ),
         ),
       ),
     );
@@ -191,7 +197,7 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
               const SizedBox(height: 6),
             ],
-            Text(humans > 1 ? 'Everyone shares the TV and passes the remote.' : 'Computer lords fill the other seats.', style: tSmall),
+            Text(humans > 1 ? 'Take turns on this device.' : 'Computer lords fill the other seats.', style: tSmall),
             const SizedBox(height: 16),
             const Text('RULES', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
             const SizedBox(height: 6),
@@ -303,7 +309,7 @@ class _SetupScreenState extends State<SetupScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(height: 200, child: preview),
+            SizedBox(height: (MediaQuery.sizeOf(context).height * .3).clamp(128, 300), child: preview),
             const SizedBox(height: 4),
             Expanded(child: settings),
           ],
@@ -322,4 +328,37 @@ class _SetupScreenState extends State<SetupScreen> {
       ),
     );
   }
+}
+
+/// Compass ticks and gilded rules around the castle.
+class _Crest extends CustomPainter {
+  const _Crest();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    final ink = Paint()
+      ..color = const Color(0x88f5bd69)
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(Offset.zero, 38, ink);
+    for (var i = 0; i < 32; i++) {
+      canvas.drawLine(const Offset(0, 40), Offset(0, i % 4 == 0 ? 47 : 42), ink);
+      canvas.rotate(3.141592653589793 / 16);
+    }
+    for (final sign in [-1.0, 1.0]) {
+      final end = size.width * .39 * sign;
+      canvas.drawLine(Offset(54 * sign, 0), Offset(end, 0), ink);
+      canvas.drawPath(
+        Path()
+          ..moveTo(end, -4)
+          ..relativeLineTo(4, 4)
+          ..relativeLineTo(-4, 4)
+          ..relativeLineTo(-4, -4)
+          ..close(),
+        ink,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Crest oldDelegate) => false;
 }

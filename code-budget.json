@@ -1,6 +1,7 @@
 {
   "include": [
-    "src"
+    "src",
+    "site/site.js"
   ],
   "exclude": [],
   "tokens": 86263,

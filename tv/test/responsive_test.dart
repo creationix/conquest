@@ -1,0 +1,89 @@
+import 'package:conquest_tv/engine/types.dart';
+import 'package:conquest_tv/main.dart';
+import 'package:conquest_tv/ui/rules_view.dart';
+import 'package:conquest_tv/ui/store.dart';
+import 'package:conquest_tv/ui/widgets.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ui_test.dart' show loadFonts, settle;
+
+void main() {
+  setUpAll(loadFonts);
+  test('guide follows level, surviving lords, target and chance', () {
+    String guide(int level, {int lords = 4}) => rulesFor(
+      Settings(level: level, citiesToWin: 5, chance: 'low'),
+      lords: lords,
+    ).join().toLowerCase();
+    expect(rulesFor(null).map((r) => r.$1), containsAllInOrder(['Beginner', 'Intermediate', 'Advanced', 'Expert']));
+    expect(guide(1), contains('5 cities'));
+    for (final word in ['iron', 'trading', 'boat', 'coin toss', 'skipped']) {
+      expect(guide(1), isNot(contains(word)));
+    }
+    expect(guide(2), contains('trading'));
+    expect(guide(2, lords: 2), isNot(contains('trading')));
+    expect(guide(2), isNot(contains('boat')));
+    expect(guide(3), contains('boat'));
+    expect(guide(3), isNot(contains('move one piece')));
+    expect(guide(4), contains('move one piece'));
+  });
+
+  testWidgets('touch guide, settings and map survive rotation and tablet resizing', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    InputMode.keyboard.value = false;
+    InputMode.touch.value = true;
+    addTearDown(() {
+      tester.view.reset();
+      InputMode.keyboard.value = true;
+      InputMode.touch.value = false;
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    await tester.pumpWidget(const ConquestApp());
+    await settle(tester);
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await settle(tester);
+      await tester.tap(find.text(label));
+      await settle(tester);
+    }
+
+    await tap('How to play');
+    await tap('Close');
+    await tap('New game');
+    await tester.tap(find.text('‹').at(1));
+    await settle(tester);
+    expect(find.text('Choose at least two lords'), findsNothing);
+    expect(find.text('Person'), findsNWidgets(2));
+    await tester.tap(find.text('›').at(1));
+    await settle(tester);
+    await tap('Start the game');
+    final board = find.byType(InteractiveViewer);
+    final center = tester.getCenter(board);
+    final left = await tester.startGesture(center - const Offset(30, 0), pointer: 1);
+    final right = await tester.startGesture(center + const Offset(30, 0), pointer: 2);
+    for (var i = 0; i < 5; i++) {
+      await left.moveBy(const Offset(-10, 0));
+      await right.moveBy(const Offset(10, 0));
+      await tester.pump();
+    }
+    await left.up();
+    await right.up();
+    await settle(tester);
+    expect(tester.widget<InteractiveViewer>(board).transformationController!.value.getMaxScaleOnAxis(), greaterThan(1));
+    for (final size in [const Size(360, 640), const Size(780, 360), const Size(768, 1024), const Size(1024, 768)]) {
+      tester.view.physicalSize = size;
+      await settle(tester);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tap('Menu');
+      await tap('How to play');
+      expect(find.textContaining('How to play ·'), findsOneWidget);
+      await tap('Close');
+      await tap('Resume');
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+}
