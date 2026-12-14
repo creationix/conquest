@@ -48,7 +48,9 @@ class MapChoice {
 class Settings {
   int level; // 1..4
   String chance; // low | medium | high
+  // Zero selects Domination. Positive targets keep the original save format.
   int citiesToWin;
+  bool get domination => citiesToWin == 0;
   String abundance; // low | medium | high
   /// 'pick': players take turns choosing territories; 'deal': random deal.
   String selection;

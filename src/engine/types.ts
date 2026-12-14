@@ -21,7 +21,7 @@ export interface MapChoice {
 export interface Settings {
   level: Level;
   chance: Chance;
-  citiesToWin: number;
+  citiesToWin: number; // 0 for Domination (last lord standing)
   abundance: Abundance;
   /** 'pick': players take turns choosing territories; 'deal': random deal. */
   selection: 'pick' | 'deal';

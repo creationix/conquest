@@ -5,5 +5,6 @@
  {"level":4,"chance":"high","citiesToWin":3,"abundance":"low","selection":"deal","map":{"kind":"random","size":"medium","water":"low"},"seed":"DELTA4","players":3},
  {"level":4,"chance":"medium","citiesToWin":5,"abundance":"medium","selection":"pick","map":{"kind":"classic","size":"medium","water":"medium"},"seed":"ECHO55","players":6},
  {"level":3,"chance":"low","citiesToWin":3,"abundance":"high","selection":"deal","map":{"kind":"random","size":"small","water":"low"},"seed":"FOXTR6","players":7},
- {"level":2,"chance":"high","citiesToWin":6,"abundance":"low","selection":"deal","map":{"kind":"random","size":"large","water":"medium"},"seed":"GOLF77","players":2}
+ {"level":2,"chance":"high","citiesToWin":6,"abundance":"low","selection":"deal","map":{"kind":"random","size":"large","water":"medium"},"seed":"GOLF77","players":2},
+ {"level":2,"chance":"high","citiesToWin":0,"abundance":"medium","selection":"deal","map":{"kind":"random","size":"small","water":"medium"},"seed":"DOM123","players":5}
 ]

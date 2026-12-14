@@ -1060,15 +1060,15 @@ class _GameScreenState extends State<GameScreen> {
               ),
             if (!compact && p.ai && s.players.length <= 4) ...[const SizedBox(width: 3), const GameIcon('computer', size: 13, color: muted)],
             const SizedBox(width: 6),
-            const GameIcon('city', size: 13, color: accent),
+            GameIcon(s.settings.domination ? 'shield' : 'city', size: 13, color: accent),
             Text(
-              '${cityCount(s, p.id)}',
+              '${s.settings.domination ? territoriesOf(s, p.id).length : cityCount(s, p.id)}',
               style: const TextStyle(fontSize: 13, color: textColor, fontWeight: FontWeight.w700),
             ),
             if (!crowded) ...[
               const SizedBox(width: 5),
-              const GameIcon('shield', size: 12, color: muted),
-              Text('${territoriesOf(s, p.id).length}', style: const TextStyle(fontSize: 13, color: muted)),
+              GameIcon(s.settings.domination ? 'city' : 'shield', size: 12, color: muted),
+              Text('${s.settings.domination ? cityCount(s, p.id) : territoriesOf(s, p.id).length}', style: const TextStyle(fontSize: 13, color: muted)),
             ],
           ],
         ),
@@ -3178,7 +3178,10 @@ class _GameScreenState extends State<GameScreen> {
       Text('VICTORY', textAlign: TextAlign.center, style: tSmall.copyWith(letterSpacing: 1.5)),
       const SizedBox(height: 4),
       Text(w >= 0 ? '${_lordName(w)} rules the land!' : 'Game over', textAlign: TextAlign.center, style: tTitle.copyWith(fontSize: 26)),
-      if (win != null) ...[const SizedBox(height: 8), Text('Won with ${win.s('reason')}.', textAlign: TextAlign.center, style: tMuted)],
+      if (win != null) ...[
+        const SizedBox(height: 8),
+        Text(win.s('reason') == 'last lord standing' ? 'Last lord standing.' : 'Won with ${win.s('reason')}.', textAlign: TextAlign.center, style: tMuted),
+      ],
       const SizedBox(height: 18),
       TvButton('Play again (new map)', primary: true, autofocus: true, onPressed: widget.onRematch),
       const SizedBox(height: 10),
@@ -3221,6 +3224,7 @@ class _GameScreenState extends State<GameScreen> {
       ),
       const SizedBox(height: 4),
       Text(levelHelp[s.settings.level]!, style: tSmall),
+      if (s.settings.domination) ...[const SizedBox(height: 12), Standings(s)],
       const SizedBox(height: 16),
       Row(
         children: [

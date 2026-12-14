@@ -1,4 +1,4 @@
-// The goal is checked at year's end. A temporary lead isn't a win.
+// City races score at year's end. Domination tracks surviving lords and their lands.
 import 'package:flutter/widgets.dart';
 
 import '../engine/types.dart';
@@ -12,23 +12,31 @@ class Standings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final domination = game.settings.domination;
     final goal = game.settings.citiesToWin;
     final finished = game.phase == 'over';
-    final cities = List.filled(game.players.length, 0);
+    final scores = List.filled(game.players.length, 0);
     for (final land in game.territories) {
-      if (land.owner >= 0 && land.city) cities[land.owner]++;
+      if (land.owner >= 0 && (domination || land.city)) scores[land.owner]++;
     }
     final players = game.players.where((p) => p.alive || finished).toList()
       ..sort((a, b) {
         if (a.alive != b.alive) return a.alive ? -1 : 1;
-        final difference = cities[b.id] - cities[a.id];
+        final difference = scores[b.id] - scores[a.id];
         return difference == 0 ? a.id.compareTo(b.id) : difference;
       });
     final first = players.first;
-    final high = cities[first.id];
-    if (closeRaceOnly && high < goal - 1) return const SizedBox.shrink();
-    final tied = players.length > 1 && cities[players[1].id] == high;
-    final note = high < goal
+    final high = scores[first.id];
+    if (closeRaceOnly && (domination ? players.length > 2 : high < goal - 1)) return const SizedBox.shrink();
+    final tied = players.length > 1 && scores[players[1].id] == high;
+    String scoreLabel(int count) {
+      final unit = domination ? (count == 1 ? 'land' : 'lands') : (count == 1 ? 'city' : 'cities');
+      return '$count $unit';
+    }
+
+    final note = domination
+        ? 'Win by taking each rival’s last land. Unclaimed lands are optional.'
+        : high < goal
         ? 'Reach $goal cities and lead at year’s end.'
         : tied
         ? 'Tied at $high. Break the tie to win this year.'
@@ -38,12 +46,19 @@ class Standings extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (closeRaceOnly) const SizedBox(height: 16),
-        Text(finished ? 'FINAL STANDINGS' : 'CITIES TO WIN  ·  $goal', style: tSmall.copyWith(letterSpacing: 1.2, color: accent)),
+        Text(
+          finished
+              ? 'FINAL STANDINGS'
+              : domination
+              ? 'DOMINATION  ·  ${players.length} LORDS LEFT'
+              : 'CITIES TO WIN  ·  $goal',
+          style: tSmall.copyWith(letterSpacing: 1.2, color: accent),
+        ),
         const SizedBox(height: 6),
         for (final p in players)
           Semantics(
             excludeSemantics: true,
-            label: '${p.name}, ${p.alive ? "${cities[p.id]} cities" : "eliminated"}',
+            label: '${p.name}, ${p.alive ? scoreLabel(scores[p.id]) : "eliminated"}',
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
@@ -55,12 +70,16 @@ class Standings extends StatelessWidget {
                   ),
                   if (!p.alive)
                     const Text('Out', style: tSmall)
-                  else ...[
-                    for (var i = 0; i < goal; i++) GameIcon('city', size: 17, color: i < cities[p.id] ? accent : const Color(0xff466470)),
+                  else if (domination) ...[
+                    GameIcon('shield', size: 15, color: lordFill(p.color)),
+                    const SizedBox(width: 5),
+                    Text(scoreLabel(scores[p.id]), style: tBody),
+                  ] else ...[
+                    for (var i = 0; i < goal; i++) GameIcon('city', size: 17, color: i < scores[p.id] ? accent : const Color(0xff466470)),
                     SizedBox(
                       width: 26,
                       child: Text(
-                        '${cities[p.id]}',
+                        '${scores[p.id]}',
                         textAlign: TextAlign.right,
                         style: tBody.copyWith(fontWeight: FontWeight.bold),
                       ),

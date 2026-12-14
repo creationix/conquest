@@ -380,11 +380,13 @@ void _nextPhase(GameState s) {
 
 void _endYear(GameState s) {
   final target = s.settings.citiesToWin;
-  final counts = [for (final p in _alive(s)) (p: p.id, c: cityCount(s, p.id))];
-  final best = counts.map((x) => x.c).reduce(math.max);
-  final leaders = counts.where((x) => x.c == best).toList();
-  if (best >= target && leaders.length == 1) {
-    return _finish(s, leaders[0].p, '$best cities at the end of year ${s.year}');
+  if (target > 0) {
+    final counts = [for (final p in _alive(s)) (p: p.id, c: cityCount(s, p.id))];
+    final best = counts.map((x) => x.c).reduce(math.max);
+    final leaders = counts.where((x) => x.c == best).toList();
+    if (best >= target && leaders.length == 1) {
+      return _finish(s, leaders[0].p, '$best cities at the end of year ${s.year}');
+    }
   }
   s.year++;
   // The first player moves to the end of the line each year.

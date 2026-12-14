@@ -61,6 +61,11 @@ void main() {
     expect(find.text('Person'), findsNWidgets(2));
     await tester.tap(find.text('›').at(1));
     await settle(tester);
+    for (final goal in ['3 cities', '4 cities', '5 cities', '6 cities']) {
+      await tap(goal);
+    }
+    expect(find.text('Domination'), findsOneWidget);
+    expect(Store.loadLobby().settings.domination, isTrue);
     // Both setup actions stay visible while editing the last setting.
     await tester.ensureVisible(find.text('Sound'));
     await settle(tester);
@@ -91,6 +96,7 @@ void main() {
       await tap('Menu');
       await tap('How to play');
       expect(find.textContaining('How to play ·'), findsOneWidget);
+      expect(find.text('How to win · Domination'), findsOneWidget);
       await tap('Close');
       await tap('Resume');
     }

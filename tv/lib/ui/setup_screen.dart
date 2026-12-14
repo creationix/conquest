@@ -22,7 +22,7 @@ const levelHelp = {
 /// The rules a game was set up with, as label and value, worded as on the setup screen.
 List<(String, String)> settingsRows(Settings s) => [
   ('Level', levelNames[s.level]!),
-  ('Cities to win', '${s.citiesToWin}'),
+  s.domination ? ('Victory', 'Domination') : ('Cities to win', '${s.citiesToWin}'),
   ('Chance', const {'low': 'Low', 'medium': 'Medium', 'high': 'High'}[s.chance]!),
   ('Resources', const {'low': 'Scarce', 'medium': 'Normal', 'high': 'Plentiful'}[s.abundance]!),
   ('Lands', s.selection == 'pick' ? 'Take turns' : 'Deal'),
@@ -273,10 +273,11 @@ class _SetupScreenState extends State<SetupScreen> {
             ),
             const SizedBox(height: 6),
             TvSpinner<int>(
-              label: 'Cities to win',
-              values: const [3, 4, 5, 6],
+              label: 'Victory',
+              values: const [3, 4, 5, 6, 0],
               value: s.citiesToWin,
-              show: (v) => '$v',
+              show: (v) => v == 0 ? 'Domination' : '$v cities',
+              help: s.domination ? 'Be the last lord standing. Build as many cities as you like.' : 'Lead at year’s end with enough cities, or choose Domination.',
               onChanged: (v) => _change(() => s.citiesToWin = v),
             ),
             const SizedBox(height: 6),
@@ -366,7 +367,7 @@ class _SetupScreenState extends State<SetupScreen> {
         Expanded(child: MapView(state: _previewState(), interactive: false)),
         const SizedBox(height: 8),
         Text(
-          'Map ${s.seed} · ${_previewState().territories.length} lands · ${levelNames[s.level]} · ${s.citiesToWin} cities to win',
+          'Map ${s.seed} · ${_previewState().territories.length} lands · ${levelNames[s.level]} · ${s.domination ? 'Domination' : '${s.citiesToWin} cities to win'}',
           textAlign: TextAlign.center,
           style: tMuted,
         ),

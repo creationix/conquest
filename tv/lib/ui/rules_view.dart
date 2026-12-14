@@ -15,10 +15,16 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
   final chance = settings?.chance;
   final target = settings?.citiesToWin ?? 3;
   return [
-    (
-      'How to win',
-      'End a year with at least $target cities${overview ? ' (the default goal)' : ''} and more than any rival. Captured cities count. If the leaders tie, play another year. You also win immediately as the last lord standing.',
-    ),
+    if (settings?.domination != true)
+      (
+        overview ? 'City race' : 'How to win',
+        'End a year with at least $target cities${overview ? ' (the default goal)' : ''} and more than any rival. Captured cities count. If the leaders tie, play another year. You also win immediately as the last lord standing.',
+      ),
+    if (overview || settings.domination)
+      (
+        overview ? 'Domination' : 'How to win · Domination',
+        'Take the last land of each rival. You win immediately as the last lord standing, even if some lands are unclaimed. Build as many cities as you like for income and defense.',
+      ),
     if (!overview)
       switch (level) {
         1 => ('Your first city', 'Save 4 gold. Build beside a gold site to double its income, or on a threatened border for 2 more defense.'),
@@ -48,7 +54,7 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
               ? 'Check the lands you were dealt.'
               : overview
               ? 'Take turns claiming lands or deal them out at setup.'
-              : 'Take turns claiming lands until the map is full.'} Look for ${goods ? 'gold, iron, coal, timber and pastures' : 'gold and pastures'}. A cluster of your lands can defend one another.\n\n'
+              : 'Take turns claiming lands. Any leftovers stay unclaimed.'} Look for ${goods ? 'gold, iron, coal, timber and pastures' : 'gold and pastures'}. A cluster of your lands can defend one another.\n\n'
           'Start with Production. Place your stockpile somewhere well defended. Whoever takes that land gets all your stored goods. The first lord moves to the back of the line each new year.',
     ),
     (

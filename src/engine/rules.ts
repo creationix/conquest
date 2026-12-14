@@ -417,11 +417,13 @@ function nextPhase(s: GameState): void {
 
 function endYear(s: GameState): void {
   const target = s.settings.citiesToWin;
-  const counts = alive(s).map((p) => ({ p: p.id, c: cityCount(s, p.id) }));
-  const best = Math.max(...counts.map((x) => x.c));
-  const leaders = counts.filter((x) => x.c === best);
-  if (best >= target && leaders.length === 1) {
-    return finish(s, leaders[0].p, `${best} cities at the end of year ${s.year}`);
+  if (target > 0) {
+    const counts = alive(s).map((p) => ({ p: p.id, c: cityCount(s, p.id) }));
+    const best = Math.max(...counts.map((x) => x.c));
+    const leaders = counts.filter((x) => x.c === best);
+    if (best >= target && leaders.length === 1) {
+      return finish(s, leaders[0].p, `${best} cities at the end of year ${s.year}`);
+    }
   }
   s.year++;
   // The first player moves to the end of the line each year.
