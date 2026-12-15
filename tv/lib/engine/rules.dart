@@ -51,7 +51,7 @@ bool canPay(Stock stock, Stock cost) => goods.every((g) => stock[g] >= cost[g]);
 // ---------------------------------------------------------------------------
 // Queries
 
-const catapultCost = 10;
+const catapultCost = 8;
 const shotCost = 3;
 
 // Highest defense bonus first. A city also boosts income, so wins a tie.
@@ -91,27 +91,33 @@ Map<int, int> catapultTargets(GameState s, int p) {
       currentPlayer(s) != p ||
       s.conquest.plan != null ||
       s.conquest.firedCatapult ||
-      !s.players[p].catapult ||
       s.players[p].stock.total < shotCost) {
     return {};
   }
-  final map = info(s).territories, mine = territoriesOf(s, p);
+  final mine = territoriesOf(s, p).where((id) => s.territories[id].catapult).toList();
+  if (mine.isEmpty) return {};
   final origins = <int, int>{};
-  for (final land in map) {
-    final t = land.id;
-    if (s.territories[t].owner < 0 || owns(s, p, t) || catapultHit(s.territories[t]) == null) continue;
-    final (x, y) = cellXY(s.map, land.anchor);
-    var best = catapultRange * catapultRange + 1;
-    for (final from in mine) {
-      final (a, b) = cellXY(s.map, map[from].anchor);
-      final d = (a - x) * (a - x) + (b - y) * (b - y);
-      if (d < best) {
-        best = d;
-        origins[t] = from;
-      }
+  for (final from in mine) {
+    for (final t in targetsFrom(s, p, from)) {
+      final previous = origins[t];
+      if (previous == null || _distanceSquared(s, from, t) < _distanceSquared(s, previous, t)) origins[t] = from;
     }
   }
   return origins;
+}
+
+// Also used before spending goods or committing a shipment.
+List<int> targetsFrom(GameState s, int p, int from) => [
+  for (var t = 0; t < s.territories.length; t++)
+    if (s.territories[t].owner >= 0 && !owns(s, p, t) && catapultHit(s.territories[t]) != null && _distanceSquared(s, from, t) <= catapultRange * catapultRange)
+      t,
+];
+
+int _distanceSquared(GameState s, int from, int t) {
+  final map = info(s).territories;
+  final (x, y) = cellXY(s.map, map[t].anchor);
+  final (a, b) = cellXY(s.map, map[from].anchor);
+  return (a - x) * (a - x) + (b - y) * (b - y);
 }
 
 bool owns(GameState s, int p, int t) => t >= 0 && t < s.territories.length && s.territories[t].owner == p;
@@ -148,7 +154,7 @@ int defense(GameState s, int target) {
 int forceBonus(GameState s, int target, Force? force) {
   if (force == null) return 0;
   bool near(int t) => adjacent(s, t, target);
-  if (force.kind == 'weapon') return 0;
+  if (force.kind == 'weapon' || force.kind == 'catapult') return 0;
   if (force.kind == 'horse') {
     var bonus = near(force.from) ? 0 : 1;
     if (force.weaponFrom != null && !near(force.weaponFrom!)) bonus += 3;
@@ -245,6 +251,7 @@ bool canPlace(GameState s, int p, String item, int t, [int? sea]) {
   if (t < 0 || t >= s.territories.length) return false;
   final ts = s.territories[t];
   if (ts.owner != p) return false;
+  if (item == 'catapult') return s.settings.domination && !ts.catapult;
   if (item == 'weapon') return !ts.weapon;
   if (item == 'city') return !ts.city;
   if (s.settings.level < 3) return false;
@@ -553,6 +560,15 @@ void _eliminate(GameState s, int p) {
 void _validateForce(GameState s, int p, int target, Force force) {
   final T = s.territories;
   bool own(int t) => owns(s, p, t);
+  if (force.catapult && force.kind != 'boat') fail('Only a boat can carry a catapult');
+  if (force.kind == 'catapult' || force.catapult) {
+    if (!s.settings.domination || !own(force.from) || !T[force.from].catapult || T[target].catapult) fail('Cannot bring that catapult');
+    if (force.kind == 'catapult') {
+      if (!adjacent(s, force.from, target)) fail('Catapults move one territory');
+      return;
+    }
+    if (force.horse || force.weapon) fail('A catapult fills the boat');
+  }
   if (force.kind == 'weapon') {
     if (!own(force.from) || !T[force.from].weapon) fail('No weapon there');
     if (!adjacent(s, force.from, target)) fail('A weapon can only move into a bordering territory');
@@ -583,12 +599,21 @@ void _validateForce(GameState s, int p, int target, Force force) {
 void validateMove(GameState s, int p, Move move) {
   final T = s.territories;
   bool own(int t) => owns(s, p, t);
+  if (move.catapult && move.kind != 'boat') fail('Only a boat can carry a catapult');
+  if (move.kind == 'catapult' || move.catapult) {
+    if (!s.settings.domination || !own(move.from) || !T[move.from].catapult || !own(move.to) || T[move.to].catapult) fail('Cannot move that catapult');
+    if (move.kind == 'catapult') {
+      if (!adjacent(s, move.from, move.to)) fail('Catapults move one territory');
+      return;
+    }
+    if (move.horse || move.weapon || s.settings.level < 3) fail('A catapult needs a boat to itself');
+  }
   if (move.kind == 'stockpile') {
     if (!own(move.to)) fail('Choose one of your territories');
     if (s.players[p].stockpile == move.to) fail('Your stockpile is already there');
     return;
   }
-  if (s.settings.level < 4) fail('Only the stockpile can be shipped below Expert level');
+  if (s.settings.level < 4 && !move.catapult) fail('Only the stockpile can be shipped below Expert level');
   if (move.kind == 'weapon') {
     if (!own(move.from) || !T[move.from].weapon) fail('No weapon there');
     if (!own(move.to) || !adjacent(s, move.from, move.to)) fail('Weapons move one territory');
@@ -621,6 +646,11 @@ void validateMove(GameState s, int p, Move move) {
 
 void _doMove(GameState s, int p, Move move) {
   final T = s.territories;
+  if (move.kind == 'catapult' || move.catapult) {
+    T[move.from].catapult = false;
+    T[move.to].catapult = true;
+    if (move.kind == 'catapult') return;
+  }
   if (move.kind == 'stockpile') {
     s.players[p].stockpile = move.to;
   } else if (move.kind == 'weapon') {
@@ -693,6 +723,11 @@ void occupy(GameState s, int p, int target, Force? force) {
   final T = s.territories, t = T[target];
   t.owner = p;
   if (force != null) {
+    if (force.kind == 'catapult' || force.catapult) {
+      T[force.from].catapult = false;
+      t.catapult = true;
+      if (force.kind == 'catapult') return;
+    }
     if (force.kind == 'weapon') {
       T[force.from].weapon = false;
       t.weapon = true;
@@ -751,7 +786,10 @@ void _resolveAttack(GameState s, int p) {
     occupy(s, p, target, force);
   } else if (force != null) {
     // Repulsed: everything brought into the attack is lost.
-    if (force.kind == 'weapon') {
+    if (force.catapult) T[force.from].catapult = false;
+    if (force.kind == 'catapult') {
+      T[force.from].catapult = false;
+    } else if (force.kind == 'weapon') {
       T[force.from].weapon = false;
     } else if (force.kind == 'horse') {
       T[force.from].horse = false;
@@ -812,6 +850,7 @@ GameState apply(GameState state, Action action) {
           ..owner = -1
           ..horse = false
           ..weapon = false
+          ..catapult = false
           ..city = false
           ..boats = [];
       }
@@ -867,10 +906,11 @@ GameState apply(GameState state, Action action) {
       // Production already ran; once everyone has placed, move on.
       if (s.phase == 'production' && s.placing.isEmpty) _nextPhase(s);
     case 'buildCatapult':
-      if (!s.settings.domination || s.phase != 'development' || player.catapult) fail('Cannot build a catapult now');
+      final t = action.territory ?? -1;
+      if (s.phase != 'development' || !canPlace(s, p, 'catapult', t)) fail('Cannot build a catapult now');
       _payCatapult(player.stock, catapultCost);
-      player.catapult = true;
-      _emit(s, GameEvent('catapult', {'player': p}));
+      s.territories[t].catapult = true;
+      _emit(s, GameEvent('catapult', {'player': p, 'territory': t}));
     case 'fireCatapult':
       final target = action.target ?? -1;
       final origin = catapultTargets(s, p)[target];

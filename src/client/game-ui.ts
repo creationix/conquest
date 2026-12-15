@@ -47,7 +47,7 @@ import { setSpeed, speed, type NetSession, type Session, type Speed } from './se
 import { LEVELS, settingsRows } from './setup-ui.ts';
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './pwa.ts';
 
-type ShipKind = Move['kind'];
+type ShipKind = Exclude<Move['kind'], 'catapult'>;
 
 interface UiState {
   key: string;
@@ -1641,10 +1641,11 @@ export class GameScreen {
   }
 
   /** What a brought force consists of. */
-  private units(force: Force | null): ('horse' | 'weapon' | 'boat')[] {
+  private units(force: Force | null): ('horse' | 'weapon' | 'boat' | 'catapult')[] {
     if (!force) return [];
-    if (force.kind === 'weapon') return ['weapon'];
+    if (force.kind === 'weapon' || force.kind === 'catapult') return [force.kind];
     if (force.kind === 'horse') return force.weaponFrom !== undefined ? ['horse', 'weapon'] : ['horse'];
+    if (force.catapult) return ['boat', 'catapult'];
     return ['boat', ...(force.horse ? ['horse' as const] : []), ...(force.weapon ? ['weapon' as const] : [])];
   }
 

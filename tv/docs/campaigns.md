@@ -96,3 +96,18 @@ Run `dart run tool/campaigns.dart --seed=skillholdout --cases=576 --jobs=10 --do
 | One shot per turn, independent of attacks | 300 | 24 |
 
 The independent shot keeps both attacks available for a follow-up. The ten-game difference between variants also reflects the change in shot limit. The medians exclude unfinished games, so they describe different sets of matches.
+
+### Catapults placed on land
+
+The same 576 paired seeds compare six prices for a catapult that fires from its own land and moves one step or travels by boat. Each lord still gets one independent shot per turn. Completed games had a median of 23 years at every price.
+
+| Build cost | Shot cost | Games capped out of 1,152 |
+| ---: | ---: | ---: |
+| 10 | 3 | 283 |
+| 8 | 3 | 272 |
+| 7 | 3 | 275 |
+| 6 | 3 | 282 |
+| 8 | 2 | 316 |
+| 6 | 2 | 337 |
+
+Use 8 goods to build and 3 to fire. Only three games separate 7 and 8, so there is little evidence to favor one over the other. The higher price keeps placement a bigger investment. Cheaper shots increased the number of unfinished games at both build prices tested.

@@ -284,6 +284,8 @@ class MapController extends ChangeNotifier {
         case 'pick':
         case 'stockpile':
           ripple(e.i('territory'), ownerColors(e.i('player'), s).$1, delay);
+        case 'catapult':
+          if (e['territory'] case final int t) ripple(t, _gold, delay);
         case 'build':
           ripple(e.i('territory'), const Color(0xfffff4c8), delay);
         case 'ship':
@@ -855,6 +857,7 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
     // Icons: stockpile, weapon, horse, then the resource site.
     final items = <(String, bool)>[
       if (t.owner >= 0 && s.players[t.owner].stockpile == id) ('stockpile', true),
+      if (t.catapult) ('catapult', true),
       if (t.weapon) ('weapon', true),
       if (t.horse) ('horse', true),
       if (t.site != null) (t.site!, false),

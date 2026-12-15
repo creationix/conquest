@@ -162,7 +162,7 @@ class _GameScreenState extends State<GameScreen> {
   List<GameEvent>? _harvest;
   var _harvestShown = 0;
   Timer? _harvestTimer;
-  bool _carryHorse = false, _carryWeapon = false;
+  bool _carryHorse = false, _carryWeapon = false, _carryCatapult = false;
   int _force = 0;
   int _forceFor = -1;
   int _tradeTo = -1;
@@ -488,7 +488,7 @@ class _GameScreenState extends State<GameScreen> {
         case 'deal':
           _toast('The lands have been dealt out.');
         case 'catapult':
-          _toast('${_lordName(e.i('player'))} built a catapult', player: e.i('player'));
+          _toast('${_lordName(e.i('player'))} built a catapult${e['territory'] == null ? '' : ' in ${_tname(e.i('territory'))}'}', player: e.i('player'));
         case 'build':
           _toast('${_lordName(e.i('player'))} built a ${_itemLabel[e.s('item')]!.toLowerCase()} in ${_tname(e.i('territory'))}', player: e.i('player'));
         case 'trade':
@@ -595,6 +595,7 @@ class _GameScreenState extends State<GameScreen> {
     _picked = null;
     _carryHorse = false;
     _carryWeapon = false;
+    _carryCatapult = false;
     _force = 0;
     if (key.split(':').first != 'trade') {
       _give = Stock();
@@ -1117,6 +1118,7 @@ class _GameScreenState extends State<GameScreen> {
     ]);
     if (ts.site != null) add(ts.site!, goodLabels[ts.site]! + (isDoubled(s, t) ? ' ×2' : ''), goodColors[ts.site]!);
     if (ts.city) add('city', 'City', accent);
+    if (ts.catapult) add('catapult', 'Catapult');
     if (ts.weapon) add('weapon', 'Weapon');
     if (ts.horse) add('horse', 'Horse');
     if (ts.boats.isNotEmpty) add('boat', ts.boats.length > 1 ? '${ts.boats.length} boats' : 'Boat');
@@ -1220,6 +1222,7 @@ class _GameScreenState extends State<GameScreen> {
     final bits = [
       ts.site != null ? goodLabels[ts.site]! + (isDoubled(s, t) ? ' ×2' : '') : 'no resource',
       if (ts.city) 'city',
+      if (ts.catapult) 'catapult',
       if (ts.weapon) 'weapon',
       if (ts.horse) 'horse',
       if (ts.boats.isNotEmpty) ts.boats.length > 1 ? '${ts.boats.length} boats' : 'boat',
@@ -1682,9 +1685,11 @@ class _GameScreenState extends State<GameScreen> {
     final p = _player(seat);
     final level = s.settings.level;
     final can = affordable(s, seat);
+    final siege = s.settings.domination;
+    bool canBuildAt(int t) => siege && canPlace(s, seat, 'catapult', t) && p.stock.total >= catapultCost;
     final places = {
       for (final t in territoriesOf(s, seat))
-        if (can.any((it) => canPlace(s, seat, it, t))) t,
+        if (canBuildAt(t) || can.any((it) => canPlace(s, seat, it, t))) t,
     };
     void done() => _act(Action('done', seat));
     void toMenu() => setState(() => _buildBack());
@@ -1708,6 +1713,14 @@ class _GameScreenState extends State<GameScreen> {
               ),
             ],
           ),
+        ),
+      if (siege)
+        Row(
+          children: [
+            GameIcon('catapult', size: 16, color: p.stock.total >= catapultCost ? accent : muted),
+            const SizedBox(width: 6),
+            Expanded(child: Text('Catapult: $catapultCost goods · $shotCost per shot', style: tSmall)),
+          ],
         ),
       _gap(6),
     ];
@@ -1765,6 +1778,18 @@ class _GameScreenState extends State<GameScreen> {
             ));
           }
         }
+      }
+      if (canBuildAt(t)) {
+        final inReach = targetsFrom(s, seat, t);
+        out.add((
+          key: 'catapult',
+          label: 'Build catapult',
+          icon: 'catapult',
+          sub: '${costText(catapultPayment(p.stock, catapultCost))} · ${inReach.length} targets in range',
+          action: Action('buildCatapult', seat, territory: t),
+          marked: inReach,
+          sea: null,
+        ));
       }
       return out;
     }
@@ -1829,6 +1854,7 @@ class _GameScreenState extends State<GameScreen> {
         onChoose: (t) => setState(() => _buildAt = t),
         onBack: toMenu,
         preview: (t) => [
+          if (canBuildAt(t)) _p('Catapult · ${targetsFrom(s, seat, t).length} targets in range', tSmall),
           for (final it in const ['city', 'weapon', 'boat'])
             if (can.contains(it) && canPlace(s, seat, it, t))
               Padding(
@@ -1847,11 +1873,7 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
 
-    // A catapult belongs to the lord, so it needs no placement step.
-    final siege = s.settings.domination;
-    final canBuild = siege && !p.catapult && p.stock.total >= catapultCost;
-    final onlyCatapult = canBuild && places.isEmpty;
-    final nothingToBuild = places.isEmpty && !canBuild;
+    final nothingToBuild = places.isEmpty;
     // The menu: build, or be done.
     final children = <Widget>[
       _who(seat, '${p.name}, build', null),
@@ -1875,21 +1897,6 @@ class _GameScreenState extends State<GameScreen> {
           focusNode: _primary,
           onPressed: () => setState(() => _mode = 'build'),
         ),
-        _gap(),
-      ],
-      if (siege) ...[
-        if (p.catapult)
-          _p('Catapult built · $shotCost goods per shot')
-        else
-          TvButton(
-            'Build catapult',
-            icon: 'catapult',
-            focusNode: onlyCatapult ? _primary : null,
-            sub: canBuild
-                ? '${costText(catapultPayment(p.stock, catapultCost))} · $shotCost per shot'
-                : '${p.stock.total}/$catapultCost goods · $shotCost per shot',
-            onPressed: canBuild ? () => _act(Action('buildCatapult', seat)) : null,
-          ),
         _gap(),
       ],
       TvButton('Done building', primary: nothingToBuild, focusNode: nothingToBuild ? _primary : null, onPressed: done),
@@ -2141,7 +2148,11 @@ class _GameScreenState extends State<GameScreen> {
     return [
       for (final sea in s.territories[from].boats.toSet())
         for (final t in info.seas[sea].coast)
-          if (t != from && s.territories[t].owner == seat && freeBerths(s, t, sea) > 0) (to: t, sea: sea),
+          if ((s.settings.level >= 4 || (s.territories[from].catapult && !s.territories[t].catapult)) &&
+              t != from &&
+              s.territories[t].owner == seat &&
+              freeBerths(s, t, sea) > 0)
+            (to: t, sea: sea),
     ];
   }
 
@@ -2149,6 +2160,7 @@ class _GameScreenState extends State<GameScreen> {
     final T = s.territories;
     final mine = territoriesOf(s, seat);
     return switch (kind) {
+      'catapult' => mine.where((t) => T[t].catapult && neighbors(s, t).any((n) => T[n].owner == seat && !T[n].catapult)).toList(),
       'weapon' => mine.where((t) => T[t].weapon && neighbors(s, t).any((n) => T[n].owner == seat && !T[n].weapon)).toList(),
       'horse' => mine.where((t) => T[t].horse && _horseDests(seat, t).isNotEmpty).toList(),
       'boat' => mine.where((t) => T[t].boats.isNotEmpty && _boatDests(seat, t).isNotEmpty).toList(),
@@ -2159,7 +2171,7 @@ class _GameScreenState extends State<GameScreen> {
   /// The move a shipped piece makes, with what it carries.
   Move _pieceMove(int seat, String kind, int from, int to) {
     final T = s.territories;
-    if (kind == 'weapon') return Move('weapon', from: from, to: to);
+    if (kind == 'weapon' || kind == 'catapult') return Move(kind, from: from, to: to);
     if (kind == 'horse') {
       final d = _horseDests(seat, from).firstWhere((x) => x.to == to);
       final weaponAt = T[from].weapon ? from : (d.via != null && T[d.via!].weapon ? d.via : null);
@@ -2171,6 +2183,7 @@ class _GameScreenState extends State<GameScreen> {
       from: from,
       to: to,
       sea: d.sea,
+      catapult: (_carryCatapult || s.settings.level == 3) && T[from].catapult && !T[to].catapult,
       horse: _carryHorse && T[from].horse && !T[to].horse,
       weapon: _carryWeapon && T[from].weapon && !T[to].weapon,
     );
@@ -2184,7 +2197,9 @@ class _GameScreenState extends State<GameScreen> {
       final weaponAt = T[from].weapon || (d.via != null && T[d.via!].weapon);
       return [if (weaponAt && !T[to].weapon) 'weapon'];
     }
-    if (kind == 'boat') return [if (T[from].horse && !T[to].horse) 'horse', if (T[from].weapon && !T[to].weapon) 'weapon'];
+    if (kind == 'boat' && s.settings.level >= 4) {
+      return [if (T[from].horse && !T[to].horse) 'horse', if (T[from].weapon && !T[to].weapon) 'weapon', if (T[from].catapult && !T[to].catapult) 'catapult'];
+    }
     return const [];
   }
 
@@ -2214,10 +2229,13 @@ class _GameScreenState extends State<GameScreen> {
     if (kind == null) {
       final verbs = <(String, String, String)>[
         if (stock >= 0 && mine.length > 1 && !justPlaced) ('stockpile', 'Move stockpile', 'It is in ${_tname(stock)}, defense ${defense(s, stock)}'),
+        if (s.settings.domination && _shipSources(seat, 'catapult').isNotEmpty) ('catapult', 'Move a catapult', 'To a neighboring land'),
+        if (s.settings.level == 3 && s.settings.domination && _shipSources(seat, 'boat').isNotEmpty) ('boat', 'Ship a catapult', 'Sail to a friendly coast'),
         if (s.settings.level >= 4) ...[
           if (_shipSources(seat, 'horse').isNotEmpty) ('horse', 'Move a horse', 'One or two lands, maybe with a weapon'),
           if (_shipSources(seat, 'weapon').isNotEmpty) ('weapon', 'Move a weapon', 'To a land next to it'),
-          if (_shipSources(seat, 'boat').isNotEmpty) ('boat', 'Sail a boat', 'Carrying a horse or weapon'),
+          if (_shipSources(seat, 'boat').isNotEmpty)
+            ('boat', 'Sail a boat', s.settings.domination ? 'Carry a catapult or lighter cargo' : 'Carrying a horse or weapon'),
         ],
       ];
       return _Panel(
@@ -2285,12 +2303,14 @@ class _GameScreenState extends State<GameScreen> {
           _shipFrom = t;
           _carryHorse = false;
           _carryWeapon = false;
+          _carryCatapult = false;
         }),
         onBack: back,
       );
     }
 
     final dests = switch (kind) {
+      'catapult' => neighbors(s, from).where((n) => T[n].owner == seat && !T[n].catapult).toSet(),
       'weapon' => neighbors(s, from).where((n) => T[n].owner == seat && !T[n].weapon).toSet(),
       'horse' => _horseDests(seat, from).map((d) => d.to).toSet(),
       _ => _boatDests(seat, from).map((d) => d.to).toSet(),
@@ -2300,7 +2320,10 @@ class _GameScreenState extends State<GameScreen> {
       return _pickPanel(
         seat,
         title: 'Move the $noun to…',
-        hint: 'From ${_tname(from)}.',
+        hint: kind == 'boat' && s.settings.level == 3 ? 'Carrying the catapult from ${_tname(from)}.' : 'From ${_tname(from)}.',
+        preview: kind == 'catapult' || (kind == 'boat' && T[from].catapult)
+            ? (t) => [_p('Catapult · ${targetsFrom(s, seat, t).length} targets in range')]
+            : null,
         lands: dests,
         confirm: (t) => t < 0 ? 'Move it' : 'Move it to ${_tname(t)}',
         onChoose: (t) {
@@ -2332,7 +2355,16 @@ class _GameScreenState extends State<GameScreen> {
       [
         _who(seat, 'Move the $noun to ${_tname(to)}', 'Take anything along?'),
         if (carry.contains('horse')) ...[
-          TvButton('Carry the horse', icon: 'horse', selected: _carryHorse, focusNode: _first, onPressed: () => setState(() => _carryHorse = !_carryHorse)),
+          TvButton(
+            'Carry the horse',
+            icon: 'horse',
+            selected: _carryHorse,
+            focusNode: _first,
+            onPressed: () => setState(() {
+              _carryCatapult = false;
+              _carryHorse = !_carryHorse;
+            }),
+          ),
           _gap(6),
         ],
         if (carry.contains('weapon')) ...[
@@ -2341,7 +2373,25 @@ class _GameScreenState extends State<GameScreen> {
             icon: 'weapon',
             selected: _carryWeapon,
             focusNode: carry.contains('horse') ? null : _first,
-            onPressed: () => setState(() => _carryWeapon = !_carryWeapon),
+            onPressed: () => setState(() {
+              _carryCatapult = false;
+              _carryWeapon = !_carryWeapon;
+            }),
+          ),
+          _gap(6),
+        ],
+        if (carry.contains('catapult')) ...[
+          TvButton(
+            'Carry the catapult',
+            icon: 'catapult',
+            sub: 'Takes all cargo space',
+            selected: _carryCatapult,
+            focusNode: carry.first == 'catapult' ? _first : null,
+            onPressed: () => setState(() {
+              _carryHorse = false;
+              _carryWeapon = false;
+              _carryCatapult = !_carryCatapult;
+            }),
           ),
           _gap(6),
         ],
@@ -2407,6 +2457,7 @@ class _GameScreenState extends State<GameScreen> {
         add(Force('horse', from), 'Horse from ${_tname(from)}');
         if (T[from].weapon) add(Force('horse', from, weaponFrom: from), 'Horse + weapon from ${_tname(from)}');
       }
+      if (T[from].catapult && !T[target].catapult) add(Force('catapult', from), 'Catapult from ${_tname(from)}');
       if (T[from].weapon) add(Force('weapon', from), 'Weapon from ${_tname(from)}');
     }
     if (s.settings.level >= 3) {
@@ -2418,6 +2469,7 @@ class _GameScreenState extends State<GameScreen> {
           if (!seas.contains(sea) || freeBerths(s, target, sea) <= 0) continue;
           final at = _tname(from);
           add(Force('boat', from, sea: sea), 'Boat from $at');
+          if (t.catapult && !T[target].catapult) add(Force('boat', from, sea: sea, catapult: true), 'Boat + catapult from $at');
           if (t.horse) add(Force('boat', from, sea: sea, horse: true), 'Boat + horse from $at');
           if (t.weapon) add(Force('boat', from, sea: sea, weapon: true), 'Boat + weapon from $at');
           if (t.horse && t.weapon) add(Force('boat', from, sea: sea, horse: true, weapon: true), 'Boat + horse + weapon from $at');
@@ -2429,11 +2481,11 @@ class _GameScreenState extends State<GameScreen> {
 
   List<String> _units(Force? f) => f == null
       ? []
-      : f.kind == 'weapon'
-      ? ['weapon']
+      : f.kind == 'weapon' || f.kind == 'catapult'
+      ? [f.kind]
       : f.kind == 'horse'
       ? ['horse', if (f.weaponFrom != null) 'weapon']
-      : ['boat', if (f.horse) 'horse', if (f.weapon) 'weapon'];
+      : ['boat', if (f.catapult) 'catapult', if (f.horse) 'horse', if (f.weapon) 'weapon'];
 
   String _list(List<String> xs) => xs.length <= 1 ? xs.join() : '${xs.sublist(0, xs.length - 1).join(', ')} and ${xs.last}';
 
@@ -2478,12 +2530,33 @@ class _GameScreenState extends State<GameScreen> {
   Widget _outcomeView(int target, Force? force, double odds) {
     final t = s.territories[target];
     final yours = _units(force);
-    final moving = yours.where((u) => u == 'boat' || !(u == 'horse' ? t.horse : t.weapon)).toList();
-    final clash = yours.where((u) => u != 'boat' && (u == 'horse' ? t.horse : t.weapon)).toList();
+    final moving = yours
+        .where(
+          (u) =>
+              u == 'boat' ||
+              !(u == 'horse'
+                  ? t.horse
+                  : u == 'catapult'
+                  ? t.catapult
+                  : t.weapon),
+        )
+        .toList();
+    final clash = yours
+        .where(
+          (u) =>
+              u != 'boat' &&
+              (u == 'horse'
+                  ? t.horse
+                  : u == 'catapult'
+                  ? t.catapult
+                  : t.weapon),
+        )
+        .toList();
     final stuff = <String>[
       if (t.site != null) goodLabels[t.site]!.toLowerCase(),
       if (t.city) 'a city',
       if (t.weapon) 'a weapon',
+      if (t.catapult) 'a catapult',
       if (t.horse) 'a horse',
       if (t.boats.isNotEmpty) t.boats.length > 1 ? '${t.boats.length} boats' : 'a boat',
       if (t.owner >= 0 && _player(t.owner).stockpile == target) 'their stockpile (${stockText(_player(t.owner).stock)})',
@@ -2661,7 +2734,7 @@ class _GameScreenState extends State<GameScreen> {
           title: 'Aim catapult',
           hint: 'Destroy one asset. The rival keeps the land.',
           header: [_p('Spend ${costText(catapultPayment(p.stock, shotCost))} · ${p.stock.total - shotCost} goods left')],
-          preview: (t) => [_p('Destroys one ${catapultHit(s.territories[t])} · no attack spent')],
+          preview: (t) => [_p('From ${_tname(shots[t]!)} · destroys one ${catapultHit(s.territories[t])}')],
           lands: shots.keys.toSet(),
           start: shots.keys.first,
           confirmFirst: (_) => true,
@@ -2716,7 +2789,7 @@ class _GameScreenState extends State<GameScreen> {
             TvButton('Plan an attack', icon: 'swords', primary: true, focusNode: _primary, sub: 'Best odds ${labels[best]}', onPressed: () => mode('aim')),
             _gap(),
           ],
-          if (p.catapult && s.settings.domination) ...[
+          if (s.settings.domination && mine.any((t) => s.territories[t].catapult)) ...[
             TvButton(
               'Aim catapult',
               icon: 'catapult',
@@ -2871,6 +2944,8 @@ class _GameScreenState extends State<GameScreen> {
             : f.weaponFrom == f.from
             ? 'The horse with its weapon'
             : 'The horse, picking up the weapon in ${_tname(f.weaponFrom!)}',
+      'catapult' => 'The catapult',
+      'boat' when f.catapult => 'The boat with the catapult',
       'boat' =>
         f.horse && f.weapon
             ? 'The boat with the horse and the weapon'
@@ -2994,7 +3069,7 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
     children.addAll([TvButton('Attack!', icon: 'swords', primary: true, focusNode: _primary, onPressed: pv != null && pv.possible ? attack : null), _gap()]);
-    for (final (k, label) in const [('horse', 'Bring a horse'), ('weapon', 'Bring a weapon'), ('boat', 'Bring a boat')]) {
+    for (final (k, label) in const [('horse', 'Bring a horse'), ('weapon', 'Bring a weapon'), ('catapult', 'Bring a catapult'), ('boat', 'Bring a boat')]) {
       final idx = forceKinds(k);
       if (idx.isEmpty) continue;
       var best = 0;

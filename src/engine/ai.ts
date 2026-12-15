@@ -7,7 +7,7 @@ import {
   affordable,
   bearing,
   canPay,
-  catapultCost, catapultTargets, catapultHit, shotCost, stockSize,
+  catapultCost, catapultTargets, catapultHit, shotCost, stockSize, targetsFrom,
   canPlace,
   cityCount,
   currentPlayer,
@@ -131,14 +131,18 @@ function cheapest(s: GameState, stock: Stock, item: Item) {
 }
 
 function develop(s: GameState, p: number): Action | null {
-  if (s.settings.citiesToWin === 0) {
-    const lord = s.players[p], total = stockSize(lord.stock);
-    if (!lord.catapult && total >= catapultCost) return {type: 'buildCatapult', player: p};
-    if (lord.catapult ? total < shotCost + 4 : s.year >= 6) return null;
-  }
-  const items = affordable(s, p);
   const stock = s.players[p].stock;
   const mine = territoriesOf(s, p);
+  if (s.settings.citiesToWin === 0) {
+    const built = mine.some(t => s.territories[t].catapult);
+    if (!built && stockSize(stock) >= catapultCost) {
+      const scores = coverage(s, p);
+      const territory = mine.reduce((a, b) => scores[a] >= scores[b] ? a : b);
+      return {type: 'buildCatapult', player: p, territory};
+    }
+    if (built ? stockSize(stock) < shotCost + 4 : s.year >= 6) return null;
+  }
+  const items = affordable(s, p);
   if (items.includes('city')) {
     const r = cheapest(s, stock, 'city');
     let best = -1;
@@ -207,6 +211,37 @@ function develop(s: GameState, p: number): Action | null {
   return null;
 }
 
+function coverage(s: GameState, p: number) {
+  const scores = s.territories.map(() => 0);
+  for (const from of territoriesOf(s, p)) {
+    for (const id of targetsFrom(s, p, from)) {
+      scores[from] += neighbors(s, id).some(n => s.territories[n].owner === p) ? 3 : 1;
+    }
+  }
+  return scores;
+}
+
+function relocate(s: GameState, p: number): Action | null {
+  const pieces = territoriesOf(s, p).filter(id => s.territories[id].catapult);
+  if (!pieces.length) return null;
+  const scores = coverage(s, p);
+  let gain = 0, best: Action | null = null;
+  for (const from of pieces) {
+    function consider(to: number, sea?: number) {
+      if (s.territories[to].owner !== p || s.territories[to].catapult || scores[to] - scores[from] <= gain) return;
+      if (sea !== undefined && freeBerths(s, to, sea) <= 0) return;
+      gain = scores[to] - scores[from];
+      best = { type: 'ship', player: p, move: sea === undefined ? {kind: 'catapult', from, to} :
+        {kind: 'boat', from, to, sea, catapult: true, horse: false, weapon: false} };
+    }
+    for (const to of neighbors(s, from)) consider(to);
+    for (const sea of s.territories[from].boats) {
+      for (const to of info(s).seas[sea].coast) consider(to, sea);
+    }
+  }
+  return best;
+}
+
 function ship(s: GameState, p: number): Action | null {
   const now = s.players[p].stockpile;
   const best = safest(s, p);
@@ -214,7 +249,7 @@ function ship(s: GameState, p: number): Action | null {
   if (best !== now && threat(s, p, now) > threat(s, p, best) + 1) {
     return { type: 'ship', player: p, move: { kind: 'stockpile', to: best } };
   }
-  return null;
+  return s.settings.citiesToWin === 0 ? relocate(s, p) : null;
 }
 
 /** Lands this lord already attacked or gave up on during this conquest phase. */

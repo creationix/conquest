@@ -39,7 +39,6 @@ export interface PlayerSetup {
 export interface Player extends PlayerSetup {
   id: number;
   alive: boolean;
-  catapult?: boolean;
   stock: Stock;
   /** Territory holding this player's stockpile, or -1 when it must be placed. */
   stockpile: number;
@@ -50,6 +49,7 @@ export interface TerritoryState {
   site: Site | null;
   horse: boolean;
   weapon: boolean;
+  catapult?: boolean;
   city: boolean;
   /** One entry per boat, holding the id of the sea it floats on. */
   boats: number[];
@@ -59,7 +59,8 @@ export interface TerritoryState {
 export type Force =
   | { kind: 'horse'; from: number; via?: number; weaponFrom?: number }
   | { kind: 'weapon'; from: number }
-  | { kind: 'boat'; from: number; sea: number; horse: boolean; weapon: boolean };
+  | { kind: 'catapult'; from: number }
+  | { kind: 'boat'; from: number; sea: number; horse: boolean; weapon: boolean; catapult?: boolean };
 
 export type Side = 'attacker' | 'defender' | 'neutral';
 
@@ -74,8 +75,9 @@ export interface AttackPlan {
 export type Move =
   | { kind: 'stockpile'; to: number }
   | { kind: 'weapon'; from: number; to: number }
+  | { kind: 'catapult'; from: number; to: number }
   | { kind: 'horse'; from: number; via?: number; to: number; weaponFrom?: number }
-  | { kind: 'boat'; from: number; sea: number; to: number; horse: boolean; weapon: boolean };
+  | { kind: 'boat'; from: number; sea: number; to: number; horse: boolean; weapon: boolean; catapult?: boolean };
 
 export interface TradeOffer {
   id: number;
@@ -97,7 +99,7 @@ export type Phase =
   | 'over';
 
 export type GameEvent =
-  | { kind: 'catapult'; player: number }
+  | { kind: 'catapult'; player: number; territory: number }
   | { kind: 'shot'; player: number; from: number; target: number; defender: number; item: string }
   | { kind: 'phase'; phase: Phase; skipped?: boolean }
   | { kind: 'year'; year: number }
@@ -160,7 +162,7 @@ export interface GameState {
 }
 
 export type Action =
-  | { type: 'buildCatapult'; player: number }
+  | { type: 'buildCatapult'; player: number; territory: number }
   | { type: 'fireCatapult'; player: number; target: number }
   | { type: 'pick'; player: number; territory: number }
   | { type: 'placeStockpile'; player: number; territory: number }

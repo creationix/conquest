@@ -69,7 +69,7 @@ export const canPay = (stock: Stock, cost: Stock) => GOODS.every((g) => stock[g]
 // ---------------------------------------------------------------------------
 // Queries
 
-export const catapultCost = 10, shotCost = 3;
+export const catapultCost = 8, shotCost = 3;
 export const stockSize = (stock: Stock) => GOODS.reduce((n, g) => n + stock[g], 0);
 function payCatapult(stock: Stock, price: number) {
   if (stockSize(stock) < price) fail('Not enough goods');
@@ -87,24 +87,31 @@ export function catapultHit(t: TerritoryState) {
 export function catapultTargets(s: GameState, p: number) {
   const origins = new Map<number, number>();
   if (s.settings.citiesToWin !== 0 || s.phase !== 'conquest' || currentPlayer(s) !== p ||
-      s.conquest.plan || s.conquest.firedCatapult || !s.players[p].catapult ||
+      s.conquest.plan || s.conquest.firedCatapult ||
       stockSize(s.players[p].stock) < shotCost) return origins;
-  const map = info(s).territories, mine = territoriesOf(s, p);
-  for (const {id, anchor} of map) {
-    const t = s.territories[id];
-    if (t.owner < 0 || t.owner === p || !catapultHit(t)) continue;
-    const [x, y] = cellXY(s.map, anchor);
-    let best = 14 * 14 + 1;
-    for (const from of mine) {
-      const [a, b] = cellXY(s.map, map[from].anchor);
-      const d = (a-x)**2 + (b-y)**2;
-      if (d < best) {
-        best = d;
-        origins.set(id, from);
-      }
+  for (const from of territoriesOf(s, p)) {
+    if (!s.territories[from].catapult) continue;
+    for (const id of targetsFrom(s, p, from)) {
+      const previous = origins.get(id);
+      if (previous === undefined || distanceSquared(s, from, id) < distanceSquared(s, previous, id)) origins.set(id, from);
     }
   }
   return origins;
+}
+
+function distanceSquared(s: GameState, from: number, id: number) {
+  const map = info(s).territories;
+  const [x, y] = cellXY(s.map, map[id].anchor);
+  const [a, b] = cellXY(s.map, map[from].anchor);
+  return (a-x)**2 + (b-y)**2;
+}
+
+export function targetsFrom(s: GameState, p: number, from: number) {
+  const ids: number[] = [];
+  s.territories.forEach((t, id) => {
+    if (t.owner >= 0 && t.owner !== p && catapultHit(t) && distanceSquared(s, from, id) <= 14 * 14) ids.push(id);
+  });
+  return ids;
 }
 
 export const owns = (s: GameState, p: number, t: number) => s.territories[t]?.owner === p;
@@ -147,7 +154,7 @@ export function defense(s: GameState, target: number): number {
 export function forceBonus(s: GameState, target: number, force: Force | null): number {
   if (!force) return 0;
   const near = (t: number) => adjacent(s, t, target);
-  if (force.kind === 'weapon') return 0;
+  if (force.kind === 'weapon' || force.kind === 'catapult') return 0;
   if (force.kind === 'horse') {
     let bonus = near(force.from) ? 0 : 1;
     if (force.weaponFrom !== undefined && !near(force.weaponFrom)) bonus += 3;
@@ -562,6 +569,14 @@ function eliminate(s: GameState, p: number) {
 function validateForce(s: GameState, p: number, target: number, force: Force) {
   const T = s.territories;
   const own = (t: number) => owns(s, p, t);
+  if (force.kind === 'catapult' || (force.kind === 'boat' && force.catapult)) {
+    if (s.settings.citiesToWin || !own(force.from) || !T[force.from].catapult || T[target].catapult) fail('Cannot bring that catapult');
+    if (force.kind === 'catapult') {
+      if (!adjacent(s, force.from, target)) fail('Catapults move one territory');
+      return;
+    }
+    if (force.horse || force.weapon) fail('A catapult fills the boat');
+  }
   if (force.kind === 'weapon') {
     if (!own(force.from) || !T[force.from].weapon) fail('No weapon there');
     if (!adjacent(s, force.from, target)) fail('A weapon can only move into a bordering territory');
@@ -595,7 +610,14 @@ export function validateMove(s: GameState, p: number, move: Move) {
     if (s.players[p].stockpile === move.to) fail('Your stockpile is already there');
     return;
   }
-  if (s.settings.level < 4) fail('Only the stockpile can be shipped below Expert level');
+  if (move.kind === 'catapult' || (move.kind === 'boat' && move.catapult)) {
+    if (s.settings.citiesToWin || !own(move.from) || !T[move.from].catapult || !own(move.to) || T[move.to].catapult) fail('Cannot move that catapult');
+    if (move.kind === 'catapult') {
+      if (!adjacent(s, move.from, move.to)) fail('Catapults move one territory');
+      return;
+    }
+    if (move.horse || move.weapon || s.settings.level < 3) fail('A catapult needs a boat to itself');
+  } else if (s.settings.level < 4) fail('Only the stockpile can be shipped below Expert level');
   if (move.kind === 'weapon') {
     if (!own(move.from) || !T[move.from].weapon) fail('No weapon there');
     if (!own(move.to) || !adjacent(s, move.from, move.to)) fail('Weapons move one territory');
@@ -626,6 +648,11 @@ export function validateMove(s: GameState, p: number, move: Move) {
 
 function doMove(s: GameState, p: number, move: Move) {
   const T = s.territories;
+  if (move.kind === 'catapult' || (move.kind === 'boat' && move.catapult)) {
+    delete T[move.from].catapult;
+    T[move.to].catapult = true;
+    if (move.kind === 'catapult') return;
+  }
   if (move.kind === 'stockpile') {
     s.players[p].stockpile = move.to;
   } else if (move.kind === 'weapon') {
@@ -706,6 +733,11 @@ export function occupy(s: GameState, p: number, target: number, force: Force | n
   const T = s.territories, t = T[target];
   t.owner = p;
   if (force) {
+    if (force.kind === 'catapult' || (force.kind === 'boat' && force.catapult)) {
+      delete T[force.from].catapult;
+      t.catapult = true;
+      if (force.kind === 'catapult') return;
+    }
     if (force.kind === 'weapon') {
       T[force.from].weapon = false;
       t.weapon = true;
@@ -764,7 +796,9 @@ function resolveAttack(s: GameState, p: number) {
     occupy(s, p, target, force);
   } else if (force) {
     // Repulsed: everything brought into the attack is lost.
-    if (force.kind === 'weapon') T[force.from].weapon = false;
+    if (force.kind === 'boat' && force.catapult) delete T[force.from].catapult;
+    if (force.kind === 'catapult') delete T[force.from].catapult;
+    else if (force.kind === 'weapon') T[force.from].weapon = false;
     else if (force.kind === 'horse') {
       T[force.from].horse = false;
       if (force.weaponFrom !== undefined) T[force.weaponFrom].weapon = false;
@@ -810,6 +844,7 @@ export function apply(state: GameState, action: Action): GameState {
     if (!player.alive) fail('Already out');
     const wasCurrent = currentPlayer(s) === p;
     s.territories.forEach((t) => {
+      if (t.owner === p) delete t.catapult;
       if (t.owner === p) Object.assign(t, { owner: -1, horse: false, weapon: false, city: false, boats: [] });
     });
     if (s.conquest.plan?.defender === p) s.conquest.plan = null;
@@ -862,10 +897,11 @@ export function apply(state: GameState, action: Action): GameState {
       break;
     }
     case 'buildCatapult': {
-      if (s.settings.citiesToWin !== 0 || s.phase !== 'development' || player.catapult) fail('Cannot build a catapult now');
+      const id = action.territory;
+      if (s.settings.citiesToWin !== 0 || s.phase !== 'development' || !owns(s, p, id) || s.territories[id].catapult) fail('Cannot build a catapult now');
       payCatapult(player.stock, catapultCost);
-      player.catapult = true;
-      emit(s, {kind: 'catapult', player: p});
+      s.territories[id].catapult = true;
+      emit(s, {kind: 'catapult', player: p, territory: id});
       break;
     }
     case 'fireCatapult': {

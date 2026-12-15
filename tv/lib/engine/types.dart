@@ -110,24 +110,13 @@ class Player {
   bool ai;
   int aiDepth;
   bool alive;
-  bool catapult;
   Stock stock;
 
   /// Territory holding this player's stockpile, or -1 when it must be placed.
   int stockpile;
-  Player({
-    required this.id,
-    required this.name,
-    required this.color,
-    required this.ai,
-    this.aiDepth = 2,
-    this.alive = true,
-    this.catapult = false,
-    Stock? stock,
-    this.stockpile = -1,
-  }) : stock = stock ?? Stock();
-  Player copy() =>
-      Player(id: id, name: name, color: color, ai: ai, aiDepth: aiDepth, alive: alive, catapult: catapult, stock: stock.copy(), stockpile: stockpile);
+  Player({required this.id, required this.name, required this.color, required this.ai, this.aiDepth = 2, this.alive = true, Stock? stock, this.stockpile = -1})
+    : stock = stock ?? Stock();
+  Player copy() => Player(id: id, name: name, color: color, ai: ai, aiDepth: aiDepth, alive: alive, stock: stock.copy(), stockpile: stockpile);
   Map<String, Object?> toJson() => {
     'name': name,
     'color': color,
@@ -135,7 +124,6 @@ class Player {
     if (aiDepth != 2) 'aiDepth': aiDepth,
     'id': id,
     'alive': alive,
-    if (catapult) 'catapult': true,
     'stock': stock.toJson(),
     'stockpile': stockpile,
   };
@@ -146,7 +134,6 @@ class Player {
     ai: j['ai'] as bool,
     aiDepth: _aiDepth(j),
     alive: j['alive'] as bool,
-    catapult: j['catapult'] == true,
     stock: Stock.fromJson(j['stock'] as Map<String, dynamic>),
     stockpile: j['stockpile'] as int,
   );
@@ -155,19 +142,29 @@ class Player {
 class TerritoryState {
   int owner; // -1 = nobody
   String? site; // gold | iron | coal | timber | horses
-  bool horse, weapon, city;
+  bool horse, weapon, city, catapult;
 
   /// One entry per boat, holding the id of the sea it floats on.
   List<int> boats;
-  TerritoryState({this.owner = -1, this.site, this.horse = false, this.weapon = false, this.city = false, List<int>? boats}) : boats = boats ?? [];
-  TerritoryState copy() => TerritoryState(owner: owner, site: site, horse: horse, weapon: weapon, city: city, boats: List.of(boats));
-  Map<String, Object?> toJson() => {'owner': owner, 'site': site, 'horse': horse, 'weapon': weapon, 'city': city, 'boats': boats};
+  TerritoryState({this.owner = -1, this.site, this.horse = false, this.weapon = false, this.city = false, this.catapult = false, List<int>? boats})
+    : boats = boats ?? [];
+  TerritoryState copy() => TerritoryState(owner: owner, site: site, horse: horse, weapon: weapon, city: city, catapult: catapult, boats: List.of(boats));
+  Map<String, Object?> toJson() => {
+    'owner': owner,
+    'site': site,
+    'horse': horse,
+    'weapon': weapon,
+    'city': city,
+    if (catapult) 'catapult': true,
+    'boats': boats,
+  };
   factory TerritoryState.fromJson(Map<String, dynamic> j) => TerritoryState(
     owner: j['owner'] as int,
     site: j['site'] as String?,
     horse: j['horse'] as bool,
     weapon: j['weapon'] as bool,
     city: j['city'] as bool,
+    catapult: j['catapult'] == true,
     boats: List<int>.from(j['boats'] as List),
   );
 }
@@ -181,12 +178,12 @@ class Force {
   final int? weaponFrom;
   final int? sea;
   final bool horse;
-  final bool weapon;
-  const Force(this.kind, this.from, {this.via, this.weaponFrom, this.sea, this.horse = false, this.weapon = false});
+  final bool weapon, catapult;
+  const Force(this.kind, this.from, {this.via, this.weaponFrom, this.sea, this.horse = false, this.weapon = false, this.catapult = false});
   Map<String, Object?> toJson() => switch (kind) {
     'horse' => {'kind': kind, 'from': from, if (via != null) 'via': via, if (weaponFrom != null) 'weaponFrom': weaponFrom},
-    'weapon' => {'kind': kind, 'from': from},
-    _ => {'kind': kind, 'from': from, 'sea': sea, 'horse': horse, 'weapon': weapon},
+    'weapon' || 'catapult' => {'kind': kind, 'from': from},
+    _ => {'kind': kind, 'from': from, 'sea': sea, 'horse': horse, 'weapon': weapon, if (catapult) 'catapult': true},
   };
   factory Force.fromJson(Map<String, dynamic> j) => Force(
     j['kind'] as String,
@@ -196,6 +193,7 @@ class Force {
     sea: j['sea'] as int?,
     horse: j['horse'] == true,
     weapon: j['weapon'] == true,
+    catapult: j['catapult'] == true,
   );
 }
 
@@ -209,13 +207,23 @@ class Move {
   final int? weaponFrom;
   final int? sea;
   final bool horse;
-  final bool weapon;
-  const Move(this.kind, {this.from = -1, required this.to, this.via, this.weaponFrom, this.sea, this.horse = false, this.weapon = false});
+  final bool weapon, catapult;
+  const Move(
+    this.kind, {
+    this.from = -1,
+    required this.to,
+    this.via,
+    this.weaponFrom,
+    this.sea,
+    this.horse = false,
+    this.weapon = false,
+    this.catapult = false,
+  });
   Map<String, Object?> toJson() => switch (kind) {
     'stockpile' => {'kind': kind, 'to': to},
-    'weapon' => {'kind': kind, 'from': from, 'to': to},
+    'weapon' || 'catapult' => {'kind': kind, 'from': from, 'to': to},
     'horse' => {'kind': kind, 'from': from, if (via != null) 'via': via, 'to': to, if (weaponFrom != null) 'weaponFrom': weaponFrom},
-    _ => {'kind': kind, 'from': from, 'sea': sea, 'to': to, 'horse': horse, 'weapon': weapon},
+    _ => {'kind': kind, 'from': from, 'sea': sea, 'to': to, 'horse': horse, 'weapon': weapon, if (catapult) 'catapult': true},
   };
   factory Move.fromJson(Map<String, dynamic> j) => Move(
     j['kind'] as String,
@@ -226,6 +234,7 @@ class Move {
     sea: j['sea'] as int?,
     horse: j['horse'] == true,
     weapon: j['weapon'] == true,
+    catapult: j['catapult'] == true,
   );
 }
 
@@ -456,24 +465,37 @@ class GameState {
     'version': version,
   };
 
-  factory GameState.fromJson(Map<String, dynamic> j) => GameState(
-    settings: Settings.fromJson(j['settings'] as Map<String, dynamic>),
-    map: MapData.fromJson(j['map'] as Map<String, dynamic>),
-    seed: j['seed'] as int,
-    players: [for (final p in j['players'] as List) Player.fromJson(p as Map<String, dynamic>)],
-    territories: [for (final t in j['territories'] as List) TerritoryState.fromJson(t as Map<String, dynamic>)],
-    year: j['year'] as int,
-    order: List<int>.from(j['order'] as List),
-    phase: j['phase'] as String,
-    turn: j['turn'] as int,
-    placing: List<int>.from(j['placing'] as List),
-    conquest: ConquestState.fromJson(j['conquest'] as Map<String, dynamic>),
-    trade: TradeState.fromJson(j['trade'] as Map<String, dynamic>),
-    winner: j['winner'] as int,
-    log: [for (final e in j['log'] as List) LoggedEvent.fromJson(e as Map<String, dynamic>)],
-    eventCount: j['eventCount'] as int,
-    version: j['version'] as int,
-  );
+  factory GameState.fromJson(Map<String, dynamic> j) {
+    final state = GameState(
+      settings: Settings.fromJson(j['settings'] as Map<String, dynamic>),
+      map: MapData.fromJson(j['map'] as Map<String, dynamic>),
+      seed: j['seed'] as int,
+      players: [for (final p in j['players'] as List) Player.fromJson(p as Map<String, dynamic>)],
+      territories: [for (final t in j['territories'] as List) TerritoryState.fromJson(t as Map<String, dynamic>)],
+      year: j['year'] as int,
+      order: List<int>.from(j['order'] as List),
+      phase: j['phase'] as String,
+      turn: j['turn'] as int,
+      placing: List<int>.from(j['placing'] as List),
+      conquest: ConquestState.fromJson(j['conquest'] as Map<String, dynamic>),
+      trade: TradeState.fromJson(j['trade'] as Map<String, dynamic>),
+      winner: j['winner'] as int,
+      log: [for (final e in j['log'] as List) LoggedEvent.fromJson(e as Map<String, dynamic>)],
+      eventCount: j['eventCount'] as int,
+      version: j['version'] as int,
+    );
+    // Build 7 stored the purchase on the lord rather than on a map tile.
+    if (state.settings.domination) {
+      for (final p in state.players) {
+        if ((j['players'] as List)[p.id]['catapult'] != true) continue;
+        final t = p.stockpile;
+        final lands = state.territories;
+        final home = t >= 0 && t < lands.length && lands[t].owner == p.id ? t : lands.indexWhere((x) => x.owner == p.id);
+        if (home >= 0) lands[home].catapult = true;
+      }
+    }
+    return state;
+  }
 }
 
 /// What a lord does. Which fields are set depends on `type`, as in the web

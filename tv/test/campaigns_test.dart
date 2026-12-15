@@ -32,30 +32,120 @@ GameState market() {
 }
 
 void main() {
-  test('catapults are permanent, Domination-only and paid for once', () {
+  test('catapults need a free friendly land in Domination', () {
     final s = line([0, 1])..phase = 'development';
     s.players.first
       ..stockpile = 0
       ..stock = Stock(4, 3, 2, 3);
-    const build = Action('buildCatapult', 0);
+    const build = Action('buildCatapult', 0, territory: 0);
     expect(tryApply(s, build).error, isNotNull);
     s.settings.citiesToWin = 0;
+    expect(tryApply(s, const Action('buildCatapult', 0, territory: 1)).error, isNotNull);
+    expect(tryApply(s, const Action('buildCatapult', 0)).error, isNotNull);
     final built = apply(s, build);
     expect(s.players.first.stock.total, 12);
     expect(built.players.first.stock.total, 12 - catapultCost);
     final saved = GameState.fromJson(jsonDecode(jsonEncode(built)) as Map<String, dynamic>);
-    expect(saved.players.first.catapult, isTrue);
+    expect(saved.territories.first.catapult, isTrue);
     saved.players.first.stock = Stock(20);
     expect(tryApply(saved, build).error, isNotNull);
     s.players.first.stock = Stock(catapultCost - 1);
     expect(tryApply(s, build).error, isNotNull);
   });
 
+  test('build 7 saves give the old purchase a home without duplicating it', () {
+    final s = line([0, 0, 1]);
+    s.settings.citiesToWin = 0;
+    s.players[0].stockpile = 1;
+    final json = jsonDecode(jsonEncode(s)) as Map<String, dynamic>;
+    json['players'][0]['catapult'] = true;
+    json['players'][1]['catapult'] = true;
+    final restored = GameState.fromJson(json);
+    expect(restored.territories.map((t) => t.catapult), [false, true, true]);
+    expect(restored.players[0].toJson().containsKey('catapult'), isFalse);
+  });
+
+  test('range moves with the piece, not the frontier', () {
+    final s = line([0, 0, ...List.filled(14, 1)]);
+    s.settings.citiesToWin = 0;
+    s.players.first
+      ..stockpile = 0
+      ..stock = Stock(shotCost);
+    s.territories.first.catapult = true;
+    s.territories.last.weapon = true;
+    expect(catapultTargets(s, 0), isEmpty);
+    s.phase = 'shipment';
+    const move = Move('catapult', from: 0, to: 1);
+    final next = apply(s, Action('ship', 0, move: Move.fromJson(move.toJson())));
+    expect(next.territories.first.catapult, isFalse);
+    next
+      ..phase = 'conquest'
+      ..turn = 0;
+    expect(catapultTargets(next, 0), {15: 1});
+    expect(s.territories.first.catapult, isTrue);
+    s.territories[1].catapult = true;
+    expect(() => validateMove(s, 0, move), throwsA(isA<RuleError>()));
+    expect(() => validateMove(s, 0, const Move('catapult', from: 0, to: 2)), throwsA(isA<RuleError>()));
+  });
+
+  test('one boat transports a catapult alone, horses cannot', () {
+    final base = line([0, 0, 1]);
+    final s = GameState(
+      settings: Settings(level: 3, citiesToWin: 0),
+      seed: 1,
+      players: base.players,
+      territories: base.territories,
+      order: base.order,
+      phase: 'shipment',
+      map: MapData(name: 'Bay', width: 5, height: 1, cells: [0, -1, -1, 1, 2]),
+    );
+    s.territories.first
+      ..catapult = true
+      ..horse = true
+      ..boats.add(0);
+    const move = Move('boat', from: 0, to: 1, sea: 0, catapult: true);
+    final next = apply(s, Action('ship', 0, move: Move.fromJson(move.toJson())));
+    expect(next.territories[1].boats, [0]);
+    expect(next.territories[1].catapult, isTrue);
+    expect(next.territories.first.horse, isTrue);
+    expect(next.territories.first.catapult, isFalse);
+    expect(() => validateMove(s, 0, const Move('boat', from: 0, to: 1, sea: 0, horse: true, catapult: true)), throwsA(isA<RuleError>()));
+    s.settings.level = 4;
+    expect(() => validateMove(s, 0, const Move('horse', from: 0, to: 1, catapult: true)), throwsA(isA<RuleError>()));
+    s.territories[1].owner = 1;
+    s
+      ..phase = 'conquest'
+      ..conquest = ConquestState(2);
+    const boat = Force('boat', 0, sea: 0, catapult: true);
+    s.settings.chance = 'low'; // A tied attack wins deterministically.
+    final planned = apply(s, Action('plan', 0, target: 1, force: Force.fromJson(boat.toJson())));
+    final won = apply(planned, const Action('attack', 0));
+    expect(won.territories[1].catapult, isTrue);
+    expect(won.territories.first.catapult, isFalse);
+  });
+
+  test('catapults move in on a win and can be captured', () {
+    final s = line([0, 1]);
+    s.settings.citiesToWin = 0;
+    s.territories[0]
+      ..catapult = true
+      ..weapon = true;
+    final planned = apply(s, const Action('plan', 0, target: 1, force: Force('catapult', 0)));
+    final won = apply(planned, const Action('attack', 0));
+    expect(won.territories.last.catapult, isTrue);
+    expect(won.territories.first.catapult, isFalse);
+    s.territories[0].catapult = false;
+    s.territories[1].catapult = true;
+    final captured = apply(apply(s, const Action('plan', 0, target: 1)), const Action('attack', 0));
+    expect(captured.territories.last.owner, 0);
+    expect(captured.territories.last.catapult, isTrue);
+  });
+
   test('a shot removes exactly one asset without taking land or loot', () {
     var s = line([0, 1]);
     s.settings.citiesToWin = 0;
+    s.territories.first.catapult = true;
     s.players.first
-      ..catapult = true
       ..stockpile = 0
       ..stock = Stock(5 * shotCost);
     s.players.last
@@ -88,8 +178,8 @@ void main() {
     final s = line([0, 1]);
     s.settings.citiesToWin = 0;
     for (final p in s.players) {
+      s.territories[p.id].catapult = true;
       p
-        ..catapult = true
         ..stock = Stock(2 * shotCost)
         ..stockpile = p.id;
       s.territories[p.id].city = true;
@@ -116,8 +206,8 @@ void main() {
       map: MapData(name: 'Channel', width: 16, height: 1, cells: [0, 1, ...List.filled(12, -1), 2, 3]),
     );
     s.settings.citiesToWin = 0;
+    s.territories.first.catapult = true;
     s.players.first
-      ..catapult = true
       ..stockpile = 0
       ..stock = Stock(shotCost);
     for (final t in s.territories) {

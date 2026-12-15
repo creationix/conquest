@@ -118,15 +118,18 @@ Recipe? _cheapest(GameState s, Stock stock, String item) {
 }
 
 Action? _develop(GameState s, int p) {
-  // Let the early economy develop before saving for a siege.
-  if (s.settings.domination) {
-    final lord = s.players[p];
-    if (!lord.catapult && lord.stock.total >= catapultCost) return Action('buildCatapult', p);
-    if (lord.catapult ? lord.stock.total < shotCost + 4 : s.year >= 6) return null;
-  }
-  final items = affordable(s, p);
   final stock = s.players[p].stock;
   final mine = territoriesOf(s, p);
+  if (s.settings.domination) {
+    final built = mine.any((t) => s.territories[t].catapult);
+    if (!built && stock.total >= catapultCost) {
+      final scores = _coverage(s, p);
+      final best = mine.reduce((a, b) => scores[a] >= scores[b] ? a : b);
+      return Action('buildCatapult', p, territory: best);
+    }
+    if (built ? stock.total < shotCost + 4 : s.year >= 6) return null;
+  }
+  final items = affordable(s, p);
   if (items.contains('city')) {
     final r = _cheapest(s, stock, 'city');
     var best = -1;
@@ -202,12 +205,55 @@ Action? _develop(GameState s, int p) {
   return null;
 }
 
+// Score positions by the number of rival assets in reach. Favor those
+// supporting a frontier, where a shot can open up a regular attack.
+List<int> _coverage(GameState s, int p) {
+  final scores = List.filled(s.territories.length, 0);
+  for (final from in territoriesOf(s, p)) {
+    for (final t in targetsFrom(s, p, from)) {
+      scores[from] += neighbors(s, t).any((n) => owns(s, p, n)) ? 3 : 1;
+    }
+  }
+  return scores;
+}
+
+Move? _relocate(GameState s, int p) {
+  final mine = territoriesOf(s, p);
+  final pieces = mine.where((id) => s.territories[id].catapult);
+  if (pieces.isEmpty) return null;
+  final scores = _coverage(s, p);
+  Move? best;
+  var gain = 0;
+  for (final from in pieces) {
+    void consider(int to, [int? sea]) {
+      if (!owns(s, p, to) || s.territories[to].catapult || scores[to] - scores[from] <= gain) return;
+      if (sea != null && freeBerths(s, to, sea) <= 0) return;
+      gain = scores[to] - scores[from];
+      best = sea == null ? Move('catapult', from: from, to: to) : Move('boat', from: from, to: to, sea: sea, catapult: true);
+    }
+
+    for (final to in neighbors(s, from)) {
+      consider(to);
+    }
+    for (final sea in s.territories[from].boats) {
+      for (final to in info(s).seas[sea].coast) {
+        consider(to, sea);
+      }
+    }
+  }
+  return best;
+}
+
 Action? _ship(GameState s, int p) {
   final now = s.players[p].stockpile;
   final best = _safest(s, p);
   if (now < 0) return Action('ship', p, move: Move('stockpile', to: best));
   if (best != now && _threat(s, p, now) > _threat(s, p, best) + 1) {
     return Action('ship', p, move: Move('stockpile', to: best));
+  }
+  if (s.settings.domination) {
+    final move = _relocate(s, p);
+    if (move != null) return Action('ship', p, move: move);
   }
   return null;
 }

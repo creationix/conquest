@@ -29,7 +29,12 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
     if (overview || settings.domination)
       (
         'Catapults · Domination only',
-        'Build once in Development for $catapultCost goods. Fire once per Conquest turn for $shotCost goods without spending an attack. Aim up to $catapultRange squares from any of your lands, even across water. The fullest stacks pay first.',
+        'Choose a land in Development and spend $catapultCost goods to place a catapult. Each land holds one. Fire once per lord per Conquest turn for $shotCost goods, keeping both attacks. The nearest catapult in range fires up to $catapultRange squares, even across water.',
+      ),
+    if (overview || settings.domination)
+      (
+        'Moving a catapult',
+        'Use Shipment to move one land, or bring a catapult into a bordering land you attack. It adds no strength. If the attack fails, you lose it. Capture its land to take it. Horses cannot carry it.${boats ? ' A boat can carry a catapult as its only cargo.' : ''}',
       ),
     if (overview || settings.domination)
       (
@@ -87,6 +92,7 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
     (
       'Shipment',
       'Move your stockpile to any other land you own, or pass.'
+          '${overview || settings.domination ? ' In Domination, you can instead move a catapult to a neighboring land you own${boats ? ' or ship it alone by boat' : ''}.' : ''}'
           '${level == 4 ? '\n\n${overview ? 'At Expert, you' : 'You'} can instead move one piece between your lands. A weapon moves one step. A horse moves up to two steps through your lands and can pick up a weapon. A boat sails to a free berth on the same sea and can carry a horse and a weapon.' : ''}',
     ),
     (

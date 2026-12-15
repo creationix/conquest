@@ -1,6 +1,7 @@
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
 import 'package:conquest_tv/ui/session.dart';
+import 'package:conquest_tv/ui/map_view.dart' show MapView;
 import 'package:conquest_tv/ui/standings.dart';
 import 'package:conquest_tv/ui/store.dart';
 import 'package:flutter/services.dart';
@@ -33,13 +34,16 @@ void main() {
     addTearDown(session.close);
     await tester.pumpWidget(gameApp(session));
     await settle(tester);
+    final at = territoriesOf(s, 0).first;
+    tester.widget<MapView>(find.byType(MapView)).onPick!(at);
+    await settle(tester);
     final button = find.text('Build catapult');
     await tester.ensureVisible(button);
     await settle(tester);
     await tester.tap(button);
     await settle(tester);
-    expect(session.state.players.first.catapult, isTrue);
-    expect(session.state.players.first.stock.total, 0);
+    expect(session.state.territories[at].catapult, isTrue);
+    expect(session.state.players.first.stock.total, 10 - catapultCost);
     expect(button, findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
@@ -49,8 +53,8 @@ void main() {
     tvScreen(tester);
     final s = conquest();
     s.settings.citiesToWin = 0;
+    s.territories[territoriesOf(s, 0).first].catapult = true;
     s.players.first
-      ..catapult = true
       ..stock = Stock(shotCost)
       ..stockpile = territoriesOf(s, 0).first;
     for (final t in s.territories) {
