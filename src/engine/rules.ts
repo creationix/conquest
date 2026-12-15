@@ -5,7 +5,7 @@
 // and returns it, so the same code runs pass and play and, on the hosting
 // device, network games.
 
-import { analyze, generateMap, fromLegacy, type MapData, type MapInfo } from './map.ts';
+import { cellXY, analyze, generateMap, fromLegacy, type MapData, type MapInfo } from './map.ts';
 import { Rng, hashSeed } from './rng.ts';
 import { CLASSIC_MAP } from './classic.ts';
 import { smartDeal } from './deal.ts';
@@ -68,6 +68,44 @@ export const canPay = (stock: Stock, cost: Stock) => GOODS.every((g) => stock[g]
 
 // ---------------------------------------------------------------------------
 // Queries
+
+export const catapultCost = 10, shotCost = 3;
+export const stockSize = (stock: Stock) => GOODS.reduce((n, g) => n + stock[g], 0);
+function payCatapult(stock: Stock, price: number) {
+  if (stockSize(stock) < price) fail('Not enough goods');
+  for (let i = 0; i < price; i++) stock[GOODS.reduce((a, b) => stock[a] > stock[b] ? a : b)]--;
+}
+
+export function catapultHit(t: TerritoryState) {
+  if (t.weapon) return 'weapon';
+  if (t.city) return 'city';
+  if (t.boats.length) return 'boat';
+  if (t.horse) return 'horse';
+  return null;
+}
+
+export function catapultTargets(s: GameState, p: number) {
+  const origins = new Map<number, number>();
+  if (s.settings.citiesToWin !== 0 || s.phase !== 'conquest' || currentPlayer(s) !== p ||
+      s.conquest.plan || s.conquest.firedCatapult || !s.players[p].catapult ||
+      stockSize(s.players[p].stock) < shotCost) return origins;
+  const map = info(s).territories, mine = territoriesOf(s, p);
+  for (const {id, anchor} of map) {
+    const t = s.territories[id];
+    if (t.owner < 0 || t.owner === p || !catapultHit(t)) continue;
+    const [x, y] = cellXY(s.map, anchor);
+    let best = 14 * 14 + 1;
+    for (const from of mine) {
+      const [a, b] = cellXY(s.map, map[from].anchor);
+      const d = (a-x)**2 + (b-y)**2;
+      if (d < best) {
+        best = d;
+        origins.set(id, from);
+      }
+    }
+  }
+  return origins;
+}
 
 export const owns = (s: GameState, p: number, t: number) => s.territories[t]?.owner === p;
 export const neighbors = (s: GameState, t: number) => info(s).territories[t].neighbors;
@@ -821,6 +859,25 @@ export function apply(state: GameState, action: Action): GameState {
       // Mid-turn placement is free: the turn simply carries on.
       // Production already ran; once everyone has placed, move on.
       if (s.phase === 'production' && !s.placing.length) nextPhase(s);
+      break;
+    }
+    case 'buildCatapult': {
+      if (s.settings.citiesToWin !== 0 || s.phase !== 'development' || player.catapult) fail('Cannot build a catapult now');
+      payCatapult(player.stock, catapultCost);
+      player.catapult = true;
+      emit(s, {kind: 'catapult', player: p});
+      break;
+    }
+    case 'fireCatapult': {
+      const target = action.target;
+      const from = catapultTargets(s, p).get(target);
+      if (from === undefined) return fail('Cannot fire there');
+      payCatapult(player.stock, shotCost);
+      const t = s.territories[target], item = catapultHit(t)!;
+      if (item === 'boat') t.boats.pop();
+      else t[item] = false;
+      s.conquest.firedCatapult = true;
+      emit(s, {kind: 'shot', player: p, from, target, defender: t.owner, item});
       break;
     }
     case 'build': {

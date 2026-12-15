@@ -39,6 +39,7 @@ export interface PlayerSetup {
 export interface Player extends PlayerSetup {
   id: number;
   alive: boolean;
+  catapult?: boolean;
   stock: Stock;
   /** Territory holding this player's stockpile, or -1 when it must be placed. */
   stockpile: number;
@@ -96,6 +97,8 @@ export type Phase =
   | 'over';
 
 export type GameEvent =
+  | { kind: 'catapult'; player: number }
+  | { kind: 'shot'; player: number; from: number; target: number; defender: number; item: string }
   | { kind: 'phase'; phase: Phase; skipped?: boolean }
   | { kind: 'year'; year: number }
   | { kind: 'pick'; player: number; territory: number }
@@ -146,7 +149,7 @@ export interface GameState {
   turn: number;
   /** Production: players that still need to place a stockpile. */
   placing: number[];
-  conquest: { attacksLeft: number; usedStockpileMove: boolean; plan: AttackPlan | null };
+  conquest: { attacksLeft: number; firedCatapult?: boolean; usedStockpileMove: boolean; plan: AttackPlan | null };
   trade: { offers: TradeOffer[]; ready: number[]; nextId: number };
   winner: number;
   /** Recent events, oldest first; `n` increases forever. */
@@ -157,6 +160,8 @@ export interface GameState {
 }
 
 export type Action =
+  | { type: 'buildCatapult'; player: number }
+  | { type: 'fireCatapult'; player: number; target: number }
   | { type: 'pick'; player: number; territory: number }
   | { type: 'placeStockpile'; player: number; territory: number }
   | { type: 'build'; player: number; item: Item; territory: number; pay: Pay; sea?: number }

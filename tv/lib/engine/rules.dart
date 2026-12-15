@@ -51,6 +51,69 @@ bool canPay(Stock stock, Stock cost) => goods.every((g) => stock[g] >= cost[g]);
 // ---------------------------------------------------------------------------
 // Queries
 
+const catapultCost = 10;
+const shotCost = 3;
+
+// Highest defense bonus first. A city also boosts income, so wins a tie.
+String? catapultHit(TerritoryState t) {
+  if (t.weapon) return 'weapon';
+  if (t.city) return 'city';
+  if (t.boats.isNotEmpty) return 'boat';
+  if (t.horse) return 'horse';
+  return null;
+}
+
+// Spend the most plentiful goods first, keeping gold for flexible purchases
+// when amounts tie. The UI previews this same deterministic payment.
+Stock catapultPayment(Stock stock, int price) {
+  if (stock.total < price) fail('Not enough goods');
+  final cost = Stock();
+  for (var i = 0; i < price; i++) {
+    final g = goods.reduce((a, b) => stock[a] - cost[a] > stock[b] - cost[b] ? a : b);
+    cost[g]++;
+  }
+  return cost;
+}
+
+void _payCatapult(Stock stock, int price) {
+  final cost = catapultPayment(stock, price);
+  for (final g in goods) {
+    stock[g] -= cost[g];
+  }
+}
+
+// Distance between map icons, including open water. Retain the origin in
+// the shot event since ownership can change before a client animates it.
+const catapultRange = 14;
+Map<int, int> catapultTargets(GameState s, int p) {
+  if (!s.settings.domination ||
+      s.phase != 'conquest' ||
+      currentPlayer(s) != p ||
+      s.conquest.plan != null ||
+      s.conquest.firedCatapult ||
+      !s.players[p].catapult ||
+      s.players[p].stock.total < shotCost) {
+    return {};
+  }
+  final map = info(s).territories, mine = territoriesOf(s, p);
+  final origins = <int, int>{};
+  for (final land in map) {
+    final t = land.id;
+    if (s.territories[t].owner < 0 || owns(s, p, t) || catapultHit(s.territories[t]) == null) continue;
+    final (x, y) = cellXY(s.map, land.anchor);
+    var best = catapultRange * catapultRange + 1;
+    for (final from in mine) {
+      final (a, b) = cellXY(s.map, map[from].anchor);
+      final d = (a - x) * (a - x) + (b - y) * (b - y);
+      if (d < best) {
+        best = d;
+        origins[t] = from;
+      }
+    }
+  }
+  return origins;
+}
+
 bool owns(GameState s, int p, int t) => t >= 0 && t < s.territories.length && s.territories[t].owner == p;
 List<int> neighbors(GameState s, int t) => info(s).territories[t].neighbors;
 bool adjacent(GameState s, int a, int b) => neighbors(s, a).contains(b);
@@ -803,6 +866,30 @@ GameState apply(GameState state, Action action) {
       // Mid-turn placement is free: the turn simply carries on.
       // Production already ran; once everyone has placed, move on.
       if (s.phase == 'production' && s.placing.isEmpty) _nextPhase(s);
+    case 'buildCatapult':
+      if (!s.settings.domination || s.phase != 'development' || player.catapult) fail('Cannot build a catapult now');
+      _payCatapult(player.stock, catapultCost);
+      player.catapult = true;
+      _emit(s, GameEvent('catapult', {'player': p}));
+    case 'fireCatapult':
+      final target = action.target ?? -1;
+      final origin = catapultTargets(s, p)[target];
+      if (origin == null) fail('Cannot fire there');
+      _payCatapult(player.stock, shotCost);
+      final land = s.territories[target];
+      final hit = catapultHit(land)!;
+      switch (hit) {
+        case 'weapon':
+          land.weapon = false;
+        case 'city':
+          land.city = false;
+        case 'boat':
+          land.boats.removeLast();
+        case 'horse':
+          land.horse = false;
+      }
+      s.conquest.firedCatapult = true;
+      _emit(s, GameEvent('shot', {'player': p, 'from': origin, 'target': target, 'defender': land.owner, 'item': hit}));
     case 'build':
       if (s.phase != 'development') fail('Building happens during development');
       final item = action.item ?? '';

@@ -386,6 +386,8 @@ class _GameScreenState extends State<GameScreen> {
           if (person(e.i('player'))) Sound.play('claim', delayMs: delay);
         case 'stockpile':
           if (person(e.i('player'))) Sound.play('stockpile', delayMs: delay);
+        case 'catapult':
+          Sound.play('build', delayMs: delay);
         case 'build':
           final p = e.i('player'), item = e.s('item');
           if (person(p)) Sound.play(item == 'city' ? 'build' : (item == 'weapon' ? 'weapon' : 'boat'), delayMs: delay, duck: item == 'city');
@@ -396,6 +398,9 @@ class _GameScreenState extends State<GameScreen> {
           if (person(e.i('from')) || person(e.i('to'))) Sound.play('trade', gain: 0.9);
         case 'offer':
           if (person(e.i('to')) && !person(e.i('from'))) Sound.play('offer');
+        case 'shot':
+          Sound.play('repelled', delayMs: delay + 780, gain: 0.7);
+          delay += 1100;
         case 'battle':
           // One sound per battle: the attack won, an upbeat march; it failed, the sad chord.
           if (e.b('won')) {
@@ -482,6 +487,8 @@ class _GameScreenState extends State<GameScreen> {
           }
         case 'deal':
           _toast('The lands have been dealt out.');
+        case 'catapult':
+          _toast('${_lordName(e.i('player'))} built a catapult', player: e.i('player'));
         case 'build':
           _toast('${_lordName(e.i('player'))} built a ${_itemLabel[e.s('item')]!.toLowerCase()} in ${_tname(e.i('territory'))}', player: e.i('player'));
         case 'trade':
@@ -505,6 +512,8 @@ class _GameScreenState extends State<GameScreen> {
             m.kind == 'stockpile' ? '${_lordName(e.i('player'))} moved their stockpile' : '${_lordName(e.i('player'))} moved a ${m.kind} to ${_tname(m.to)}',
             player: e.i('player'),
           );
+        case 'shot':
+          _toast("${_lordName(e.i('player'))} destroyed ${_lordName(e.i('defender'))}'s ${e.s('item')} in ${_tname(e.i('target'))}", player: e.i('player'));
         case 'battle':
           final a = _lordName(e.i('attacker'));
           final d = _lordName(e.i('defender'));
@@ -1517,6 +1526,9 @@ class _GameScreenState extends State<GameScreen> {
         if (from < 0 || from == m.to) return Highlight(selected: [m.to], tint: color);
         final via = m.via;
         return Highlight(selected: [m.to], tint: color, marked: [?via], arrows: via == null ? [(from, m.to, color)] : [(from, via, color), (via, m.to, color)]);
+      case 'fireCatapult':
+        final from = catapultTargets(s, a.player)[a.target];
+        return Highlight(target: a.target, arc: from == null ? null : (from, a.target!));
       case 'plan':
         final f = a.force;
         if (f != null) {
@@ -1835,16 +1847,23 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
 
+    // A catapult belongs to the lord, so it needs no placement step.
+    final siege = s.settings.domination;
+    final canBuild = siege && !p.catapult && p.stock.total >= catapultCost;
+    final onlyCatapult = canBuild && places.isEmpty;
+    final nothingToBuild = places.isEmpty && !canBuild;
     // The menu: build, or be done.
     final children = <Widget>[
       _who(seat, '${p.name}, build', null),
       ...budget,
-      if (places.isEmpty)
+      if (nothingToBuild)
         _p(
           p.stockpile < 0
               ? 'Your stockpile was captured, so there is nothing to spend. Production comes next.'
               : can.isEmpty
-              ? "You can't afford anything yet. Production comes next, so save up! A city is the way to win."
+              ? siege
+                    ? 'Save your goods for next year.'
+                    : "You can't afford anything yet. Production comes next, so save up! A city is the way to win."
               : 'None of your lands can take what you can afford.',
         ),
       if (places.isEmpty) _gap(6),
@@ -1858,7 +1877,22 @@ class _GameScreenState extends State<GameScreen> {
         ),
         _gap(),
       ],
-      TvButton('Done building', primary: places.isEmpty, focusNode: places.isEmpty ? _primary : null, onPressed: done),
+      if (siege) ...[
+        if (p.catapult)
+          _p('Catapult built · $shotCost goods per shot')
+        else
+          TvButton(
+            'Build catapult',
+            icon: 'catapult',
+            focusNode: onlyCatapult ? _primary : null,
+            sub: canBuild
+                ? '${costText(catapultPayment(p.stock, catapultCost))} · $shotCost per shot'
+                : '${p.stock.total}/$catapultCost goods · $shotCost per shot',
+            onPressed: canBuild ? () => _act(Action('buildCatapult', seat)) : null,
+          ),
+        _gap(),
+      ],
+      TvButton('Done building', primary: nothingToBuild, focusNode: nothingToBuild ? _primary : null, onPressed: done),
     ];
     return _Panel(
       children,
@@ -2584,7 +2618,7 @@ class _GameScreenState extends State<GameScreen> {
     final targets = _attackTargets(seat);
     final spent = left <= 0;
     if (_aim != null && (spent || !targets.contains(_aim))) _aim = null;
-    if (spent && (_mode == 'aim' || _mode == 'stock' || _mode == 'end')) _mode = 'menu';
+    if (spent && (_mode == 'aim' || _mode == 'stock')) _mode = 'menu';
     final title =
         '${p.name}: ${spent
             ? 'no attacks left'
@@ -2619,10 +2653,48 @@ class _GameScreenState extends State<GameScreen> {
     });
     final target = _aim;
 
+    final shots = catapultTargets(s, seat);
+    if (_mode == 'catapult') {
+      if (shots.isNotEmpty) {
+        return _pickPanel(
+          seat,
+          title: 'Aim catapult',
+          hint: 'Destroy one asset. The rival keeps the land.',
+          header: [_p('Spend ${costText(catapultPayment(p.stock, shotCost))} · ${p.stock.total - shotCost} goods left')],
+          preview: (t) => [_p('Destroys one ${catapultHit(s.territories[t])} · no attack spent')],
+          lands: shots.keys.toSet(),
+          start: shots.keys.first,
+          confirmFirst: (_) => true,
+          confirm: (t) => t < 0
+              ? 'Choose a land'
+              : _picked == null
+              ? 'Choose ${_tname(t)}'
+              : 'Destroy ${catapultHit(s.territories[t])} in ${_tname(t)}',
+          onChoose: (t) {
+            mode('menu');
+            _act(Action('fireCatapult', seat, target: t));
+          },
+          onBack: () => mode('menu'),
+          onCancel: () => mode('menu'),
+          hl: (t) => Highlight(selectable: shots.keys.toSet(), target: t, arc: t == null ? null : (shots[t]!, t)),
+        );
+      }
+      _mode = 'menu';
+    }
+
     if (target == null && _mode == 'end') {
       return _Panel(
         [
-          _who(seat, 'End your turn?', left == 1 ? 'You still have one attack.' : 'You still have $left attacks.'),
+          _who(
+            seat,
+            'End your turn?',
+            spent
+                ? null
+                : left == 1
+                ? 'You still have one attack.'
+                : 'You still have $left attacks.',
+          ),
+          if (shots.isNotEmpty) _p('You can still fire your catapult.'),
           if (best != null) _p('Best odds: ${labels[best]} at ${_tname(best)}.'),
           TvButton('Keep playing', primary: true, focusNode: _primary, onPressed: () => mode('menu')),
           _gap(),
@@ -2639,18 +2711,34 @@ class _GameScreenState extends State<GameScreen> {
       final first = !spent && targets.isNotEmpty;
       return _Panel(
         [
-          _who(seat, title, spent ? 'Look over the map, then end your turn.' : null),
+          _who(seat, title, spent && shots.isEmpty ? 'Look over the map, then end your turn.' : null),
           if (first) ...[
             TvButton('Plan an attack', icon: 'swords', primary: true, focusNode: _primary, sub: 'Best odds ${labels[best]}', onPressed: () => mode('aim')),
+            _gap(),
+          ],
+          if (p.catapult && s.settings.domination) ...[
+            TvButton(
+              'Aim catapult',
+              icon: 'catapult',
+              sub: s.conquest.firedCatapult
+                  ? 'Already fired this turn'
+                  : p.stock.total < shotCost
+                  ? '${p.stock.total}/$shotCost goods'
+                  : shots.isEmpty
+                  ? 'No assets in range'
+                  : 'Once per turn · $shotCost goods · no attack spent',
+              focusNode: !first && shots.isNotEmpty ? _primary : null,
+              onPressed: shots.isEmpty ? null : () => mode('catapult'),
+            ),
             _gap(),
           ],
           if (canMoveStock) ...[TvButton('Move stockpile', icon: 'stockpile', sub: 'Uses an attack', onPressed: () => mode('stock')), _gap()],
           TvButton(
             'End turn',
-            primary: !first,
-            focusNode: first ? null : _primary,
+            primary: !first && shots.isEmpty,
+            focusNode: first || shots.isNotEmpty ? null : _primary,
             onPressed: () {
-              if (bestOdds > 0) {
+              if (bestOdds > 0 || shots.isNotEmpty) {
                 mode('end');
               } else {
                 _act(Action('done', seat));
@@ -3102,6 +3190,10 @@ class _GameScreenState extends State<GameScreen> {
             t(e.b('won') ? ' and took it' : (a == seat ? ' and were held off' : ' and was held off')),
             if (e.b('won') && e.stock('looted') != null) t(d == seat ? ', with your stockpile' : ', with a stockpile'),
           ]);
+        case 'catapult':
+          out.add([lord(e.i('player')), t(' built a catapult')]);
+        case 'shot':
+          out.add([lord(e.i('player')), t(' destroyed a ${e.s('item')} in ${_tname(e.i('target'))}')]);
         case 'build' when e.s('item') == 'city':
           out.add([lord(e.i('player')), t(' built a city in '), t(_tname(e.i('territory')))]);
         case 'eliminated':

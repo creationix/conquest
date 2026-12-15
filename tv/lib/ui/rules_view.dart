@@ -2,6 +2,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../engine/rules.dart' show catapultCost, catapultRange, shotCost;
 import '../engine/types.dart';
 import 'setup_screen.dart' show levelNames;
 import 'widgets.dart';
@@ -24,6 +25,16 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
       (
         overview ? 'Domination' : 'How to win · Domination',
         'Take the last land of each rival. You win immediately as the last lord standing, even if some lands are unclaimed. Build as many cities as you like for income and defense.',
+      ),
+    if (overview || settings.domination)
+      (
+        'Catapults · Domination only',
+        'Build once in Development for $catapultCost goods. Fire once per Conquest turn for $shotCost goods without spending an attack. Aim up to $catapultRange squares from any of your lands, even across water. The fullest stacks pay first.',
+      ),
+    if (overview || settings.domination)
+      (
+        'What a shot destroys',
+        'One hit removes the first thing present in this order — weapon, city, one boat, horse. The land, its resource site and stockpile stay with its owner. Follow up with an ordinary attack to take it.',
       ),
     if (!overview)
       switch (level) {

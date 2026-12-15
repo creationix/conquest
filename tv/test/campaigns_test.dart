@@ -32,6 +32,109 @@ GameState market() {
 }
 
 void main() {
+  test('catapults are permanent, Domination-only and paid for once', () {
+    final s = line([0, 1])..phase = 'development';
+    s.players.first
+      ..stockpile = 0
+      ..stock = Stock(4, 3, 2, 3);
+    const build = Action('buildCatapult', 0);
+    expect(tryApply(s, build).error, isNotNull);
+    s.settings.citiesToWin = 0;
+    final built = apply(s, build);
+    expect(s.players.first.stock.total, 12);
+    expect(built.players.first.stock.total, 12 - catapultCost);
+    final saved = GameState.fromJson(jsonDecode(jsonEncode(built)) as Map<String, dynamic>);
+    expect(saved.players.first.catapult, isTrue);
+    saved.players.first.stock = Stock(20);
+    expect(tryApply(saved, build).error, isNotNull);
+    s.players.first.stock = Stock(catapultCost - 1);
+    expect(tryApply(s, build).error, isNotNull);
+  });
+
+  test('a shot removes exactly one asset without taking land or loot', () {
+    var s = line([0, 1]);
+    s.settings.citiesToWin = 0;
+    s.players.first
+      ..catapult = true
+      ..stockpile = 0
+      ..stock = Stock(5 * shotCost);
+    s.players.last
+      ..stockpile = 1
+      ..stock = Stock(14);
+    s.territories.last = TerritoryState(owner: 1, site: 'iron', weapon: true, city: true, boats: [0, 1], horse: true);
+    const shot = Action('fireCatapult', 0, target: 1);
+    final action = Action.fromJson(shot.toJson());
+    for (final item in ['weapon', 'city', 'boat', 'boat', 'horse']) {
+      final before = s;
+      s = apply(s, action);
+      expect(catapultHit(before.territories.last), item);
+      expect(s.log.last.event['item'], item);
+      expect(s.players.first.stock.total, before.players.first.stock.total - shotCost);
+      expect(s.territories.last.owner, 1);
+      expect(s.territories.last.site, 'iron');
+      expect(s.players.last.stockpile, 1);
+      expect(s.players.last.stock.gold, 14);
+      expect(s.conquest.attacksLeft, before.conquest.attacksLeft);
+      expect(tryApply(s, shot).error, isNotNull);
+      s = GameState.fromJson(jsonDecode(jsonEncode(s)) as Map<String, dynamic>);
+      expect(s.conquest.firedCatapult, isTrue);
+      s.conquest = ConquestState(2);
+    }
+    s.players.first.stock = Stock(9);
+    expect(tryApply(s, shot).error, isNotNull);
+  });
+
+  test('a catapult can still fire after both attacks and resets for the next lord', () {
+    final s = line([0, 1]);
+    s.settings.citiesToWin = 0;
+    for (final p in s.players) {
+      p
+        ..catapult = true
+        ..stock = Stock(2 * shotCost)
+        ..stockpile = p.id;
+      s.territories[p.id].city = true;
+    }
+    s.conquest.attacksLeft = 0;
+    final hit = apply(s, const Action('fireCatapult', 0, target: 1));
+    expect(hit.conquest.attacksLeft, 0);
+    expect(hit.conquest.firedCatapult, isTrue);
+    final next = apply(hit, const Action('done', 0));
+    expect(next.conquest.firedCatapult, isFalse);
+    expect(catapultTargets(next, 1), {0: 1});
+  });
+
+  test('range includes water and rejects empty, friendly and distant targets', () {
+    final base = line([0, 1, 1, 1]);
+    final s = GameState(
+      settings: base.settings,
+      seed: 1,
+      players: base.players,
+      territories: base.territories,
+      order: base.order,
+      phase: 'conquest',
+      conquest: ConquestState(2),
+      map: MapData(name: 'Channel', width: 16, height: 1, cells: [0, 1, ...List.filled(12, -1), 2, 3]),
+    );
+    s.settings.citiesToWin = 0;
+    s.players.first
+      ..catapult = true
+      ..stockpile = 0
+      ..stock = Stock(shotCost);
+    for (final t in s.territories) {
+      t.city = true;
+    }
+    s.territories[1].city = false;
+    expect(catapultTargets(s, 0), {2: 0});
+    for (final t in [-1, 0, 1, 3, 4]) {
+      expect(tryApply(s, Action('fireCatapult', 0, target: t)).error, isNotNull);
+    }
+    s.conquest.plan = AttackPlan(1, 1, null, []);
+    expect(catapultTargets(s, 0), isEmpty);
+    s.conquest.plan = null;
+    s.players.first.stock = Stock(shotCost - 1);
+    expect(catapultTargets(s, 0), isEmpty);
+  });
+
   test('mixed skills survive the lobby, a game copy and a saved game', () {
     final setup = Setup(Settings(), [PlayerSetup('Red', 0, true, aiDepth: 1), PlayerSetup('Blue', 1, true), PlayerSetup('Green', 2, true, aiDepth: 3)]);
     expect(setup.players[1].toJson().containsKey('aiDepth'), isFalse);

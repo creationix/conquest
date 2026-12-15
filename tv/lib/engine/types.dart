@@ -110,13 +110,24 @@ class Player {
   bool ai;
   int aiDepth;
   bool alive;
+  bool catapult;
   Stock stock;
 
   /// Territory holding this player's stockpile, or -1 when it must be placed.
   int stockpile;
-  Player({required this.id, required this.name, required this.color, required this.ai, this.aiDepth = 2, this.alive = true, Stock? stock, this.stockpile = -1})
-    : stock = stock ?? Stock();
-  Player copy() => Player(id: id, name: name, color: color, ai: ai, aiDepth: aiDepth, alive: alive, stock: stock.copy(), stockpile: stockpile);
+  Player({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.ai,
+    this.aiDepth = 2,
+    this.alive = true,
+    this.catapult = false,
+    Stock? stock,
+    this.stockpile = -1,
+  }) : stock = stock ?? Stock();
+  Player copy() =>
+      Player(id: id, name: name, color: color, ai: ai, aiDepth: aiDepth, alive: alive, catapult: catapult, stock: stock.copy(), stockpile: stockpile);
   Map<String, Object?> toJson() => {
     'name': name,
     'color': color,
@@ -124,6 +135,7 @@ class Player {
     if (aiDepth != 2) 'aiDepth': aiDepth,
     'id': id,
     'alive': alive,
+    if (catapult) 'catapult': true,
     'stock': stock.toJson(),
     'stockpile': stockpile,
   };
@@ -134,6 +146,7 @@ class Player {
     ai: j['ai'] as bool,
     aiDepth: _aiDepth(j),
     alive: j['alive'] as bool,
+    catapult: j['catapult'] == true,
     stock: Stock.fromJson(j['stock'] as Map<String, dynamic>),
     stockpile: j['stockpile'] as int,
   );
@@ -319,12 +332,22 @@ class LoggedEvent {
 class ConquestState {
   int attacksLeft;
   bool usedStockpileMove;
+  bool firedCatapult;
   AttackPlan? plan;
-  ConquestState([this.attacksLeft = 0, this.usedStockpileMove = false, this.plan]);
-  ConquestState copy() => ConquestState(attacksLeft, usedStockpileMove, plan?.copy());
-  Map<String, Object?> toJson() => {'attacksLeft': attacksLeft, 'usedStockpileMove': usedStockpileMove, 'plan': plan?.toJson()};
-  factory ConquestState.fromJson(Map<String, dynamic> j) =>
-      ConquestState(j['attacksLeft'] as int, j['usedStockpileMove'] as bool, j['plan'] == null ? null : AttackPlan.fromJson(j['plan'] as Map<String, dynamic>));
+  ConquestState([this.attacksLeft = 0, this.usedStockpileMove = false, this.plan, this.firedCatapult = false]);
+  ConquestState copy() => ConquestState(attacksLeft, usedStockpileMove, plan?.copy(), firedCatapult);
+  Map<String, Object?> toJson() => {
+    'attacksLeft': attacksLeft,
+    'usedStockpileMove': usedStockpileMove,
+    if (firedCatapult) 'firedCatapult': true,
+    'plan': plan?.toJson(),
+  };
+  factory ConquestState.fromJson(Map<String, dynamic> j) => ConquestState(
+    j['attacksLeft'] as int,
+    j['usedStockpileMove'] as bool,
+    j['plan'] == null ? null : AttackPlan.fromJson(j['plan'] as Map<String, dynamic>),
+    j['firedCatapult'] == true,
+  );
 }
 
 class TradeState {

@@ -30,6 +30,7 @@ class Highlight {
   final Set<int>? selectable;
   final List<int> selected;
   final int? target;
+  final (int, int)? arc;
   final List<(int from, int to, Color color)> arrows;
 
   /// Faded boats showing where a new boat could go.
@@ -51,6 +52,7 @@ class Highlight {
     this.selectable,
     this.selected = const [],
     this.target,
+    this.arc,
     this.arrows = const [],
     this.ghosts = const [],
     this.tint,
@@ -83,6 +85,16 @@ Color shade(Color c, double amount) {
 
   return Color.fromARGB(255, ch(c.r), ch(c.g), ch(c.b));
 }
+
+// Dotted preview and flight use the same curve. Bend vertical paths
+// sideways and turn the arc inward near the top edge of the board.
+Offset _flight(Offset a, Offset b, double t) {
+  final d = b - a;
+  final bend = d.dx.abs() < d.dy.abs() * 0.45 ? Offset(a.dx < 6 ? 1 : -1, -0.3) : Offset(0, a.dy + b.dy < 10 ? 1 : -1);
+  return a + d * t + bend * ((1.2 + d.distance * 0.2) * 4 * t * (1 - t));
+}
+
+const _gold = Color(0xffffcf62);
 
 class _Anim {
   /// Set on the first frame after it is added: [delay] after that frame.
@@ -197,6 +209,38 @@ class MapController extends ChangeNotifier {
     }, delay);
   }
 
+  void _lob(int from, int to, Color color, double delay) {
+    final a = _center(from), b = _center(to);
+    _kind = 'catapult';
+    _add(780, (canvas, v, t) {
+      final r = math.max(3.5, v.scale * (0.33 + t * (1 - t) * 0.6));
+      final pen = Paint();
+      final ground = v.at(a + (b - a) * t);
+      canvas.drawOval(Rect.fromCenter(center: ground, width: r * 2, height: r), pen..color = const Color(0x62000000));
+      for (var i = 7; i > 0; i--) {
+        final q = t - i * 0.023;
+        if (q < 0) continue;
+        final k = 1 - i / 8;
+        canvas.drawCircle(v.at(_flight(a, b, q)), r * k, pen..color = Color.lerp(color, _gold, k)!.withValues(alpha: k));
+      }
+      final at = v.at(_flight(a, b, t));
+      canvas.drawCircle(at, r * 1.28, pen..color = _gold);
+      canvas.drawCircle(at, r, pen..color = const Color(0xff24313a));
+      canvas.drawCircle(at - Offset(r * .28, r * .32), r * .46, pen..color = const Color(0xffa2bac0));
+    }, delay);
+    _add(420, (canvas, v, t) {
+      final at = v.at(b);
+      final pen = Paint()
+        ..color = _gold.withValues(alpha: 1 - t)
+        ..strokeWidth = math.max(1.5, v.scale * .22)
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 10; i++) {
+        final ray = Offset.fromDirection(i * math.pi / 5, v.scale * (i.isEven ? 2 : 1.4));
+        canvas.drawLine(at + ray * t, at + ray * (0.45 + t * 0.55), pen);
+      }
+    }, delay + 780);
+  }
+
   void burst(int t, Color color, String label, double delay) {
     final c = _center(t);
     _kind = 'burst';
@@ -249,6 +293,11 @@ class MapController extends ChangeNotifier {
           } else {
             ripple(m.to, const Color(0xfff5c542), delay);
           }
+        case 'shot':
+          final color = ownerColors(e.i('player'), s).$1;
+          _lob(e.i('from'), e.i('target'), color, delay);
+          burst(e.i('target'), _gold, '${e.s('item')} lost', delay + 780);
+          delay += 1100;
         case 'battle':
           final from = _attackSource(e.i('attacker'), e.i('target'), e.force);
           final color = ownerColors(e.i('attacker'), s).$1;
@@ -1214,6 +1263,17 @@ class _MapPainter extends CustomPainter {
 
     for (final (from, to, color) in h.arrows) {
       _drawArrow(canvas, v, st._centerOf(from), st._centerOf(to), color.withValues(alpha: 0.75 + 0.25 * pulse), 1);
+    }
+    if (h.arc case (final from, final to)) {
+      final a = st._centerOf(from), b = st._centerOf(to);
+      final pen = Paint();
+      final r = math.max(1.7, v.scale * .13);
+      for (var i = 1; i < 14; i++) {
+        final at = v.at(_flight(a, b, i / 14));
+        canvas.drawCircle(at, r + 1, pen..color = const Color(0xaa091d27));
+        canvas.drawCircle(at, r, pen..color = _gold);
+      }
+      paintIcon(canvas, 'catapult', v.at(a), math.max(19.0, v.scale * 1.5), _gold);
     }
     // Labels last, on top of everything, at screen resolution.
     for (final MapEntry(key: id, value: text) in h.labels.entries) {

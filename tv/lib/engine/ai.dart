@@ -118,6 +118,12 @@ Recipe? _cheapest(GameState s, Stock stock, String item) {
 }
 
 Action? _develop(GameState s, int p) {
+  // Let the early economy develop before saving for a siege.
+  if (s.settings.domination) {
+    final lord = s.players[p];
+    if (!lord.catapult && lord.stock.total >= catapultCost) return Action('buildCatapult', p);
+    if (lord.catapult ? lord.stock.total < shotCost + 4 : s.year >= 6) return null;
+  }
   final items = affordable(s, p);
   final stock = s.players[p].stock;
   final mine = territoriesOf(s, p);
@@ -267,6 +273,11 @@ Action? _conquer(GameState s, int p, int depth) {
     }
   }
   core.plan();
+  final risky = s.settings.chance == 'high' && s.conquest.attacksLeft == 2 && w[16] >= 0 && winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
+  if (w[16] < 0 || risky) {
+    final shot = _siege(s, p);
+    if (shot != null) return shot;
+  }
   if (w[16] >= 0) {
     final force = switch (w[17]) {
       0 => null,
@@ -425,5 +436,34 @@ GameState? stepAi(GameState s) => nextAi(s)?.after;
     }
     return (action: action, after: r.state);
   }
+  return null;
+}
+
+Action? _siege(GameState s, int p) {
+  // With no good attack, break a defense that blocks a follow-up.
+  var best = -1, bestScore = -1;
+  for (final id in catapultTargets(s, p).keys) {
+    final t = s.territories[id];
+    final hit = catapultHit(t)!;
+    final loss = hit == 'weapon'
+        ? 3
+        : hit == 'horse'
+        ? 1
+        : 2;
+    var score = 0;
+    for (final n in [id, if (hit != 'boat') ...neighbors(s, id)]) {
+      if (s.territories[n].owner != t.owner) continue;
+      final a = bearing(s, p, n);
+      if (a == 0) continue;
+      final d = defense(s, n);
+      final gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
+      score += loss + (gain * 100).round();
+    }
+    if (score > bestScore) {
+      best = id;
+      bestScore = score;
+    }
+  }
+  if (best >= 0) return Action('fireCatapult', p, target: best);
   return null;
 }

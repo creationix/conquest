@@ -7,6 +7,7 @@ import {
   affordable,
   bearing,
   canPay,
+  catapultCost, catapultTargets, catapultHit, shotCost, stockSize,
   canPlace,
   cityCount,
   currentPlayer,
@@ -130,6 +131,11 @@ function cheapest(s: GameState, stock: Stock, item: Item) {
 }
 
 function develop(s: GameState, p: number): Action | null {
+  if (s.settings.citiesToWin === 0) {
+    const lord = s.players[p], total = stockSize(lord.stock);
+    if (!lord.catapult && total >= catapultCost) return {type: 'buildCatapult', player: p};
+    if (lord.catapult ? total < shotCost + 4 : s.year >= 6) return null;
+  }
   const items = affordable(s, p);
   const stock = s.players[p].stock;
   const mine = territoriesOf(s, p);
@@ -261,6 +267,29 @@ function conquer(s: GameState, p: number): Action | null {
     }
   }
   core.plan();
+  const risky = s.settings.chance === 'high' && s.conquest.attacksLeft === 2 && w[16] >= 0 &&
+    winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
+  if (w[16] < 0 || risky) {
+    let best = -1, bestScore = -1;
+    for (const id of catapultTargets(s, p).keys()) {
+      const t = s.territories[id], hit = catapultHit(t);
+      const loss = hit === 'weapon' ? 3 : hit === 'horse' ? 1 : 2;
+      let score = 0;
+      for (const n of hit === 'boat' ? [id] : [id, ...neighbors(s, id)]) {
+        if (s.territories[n].owner !== t.owner) continue;
+        const a = bearing(s, p, n);
+        if (!a) continue;
+        const d = defense(s, n);
+        const gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
+        score += loss + Math.round(gain * 100);
+      }
+      if (score > bestScore) {
+        best = id;
+        bestScore = score;
+      }
+    }
+    if (best >= 0) return {type: 'fireCatapult', player: p, target: best};
+  }
   if (w[16] >= 0) {
     const from = w[18];
     let force: Force | null = null;

@@ -20,6 +20,67 @@ void main() {
     await Store.init();
   });
 
+  testWidgets('build a catapult on a phone with mixed goods', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final s = conquest()..phase = 'development';
+    s.settings.citiesToWin = 0;
+    s.players.first
+      ..stock = Stock(2, 3, 3, 2)
+      ..stockpile = territoriesOf(s, 0).first;
+    final session = Session(s);
+    addTearDown(session.close);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester);
+    final button = find.text('Build catapult');
+    await tester.ensureVisible(button);
+    await settle(tester);
+    await tester.tap(button);
+    await settle(tester);
+    expect(session.state.players.first.catapult, isTrue);
+    expect(session.state.players.first.stock.total, 0);
+    expect(button, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('catapult preview, cancellation and flight with the remote', (tester) async {
+    tvScreen(tester);
+    final s = conquest();
+    s.settings.citiesToWin = 0;
+    s.players.first
+      ..catapult = true
+      ..stock = Stock(shotCost)
+      ..stockpile = territoriesOf(s, 0).first;
+    for (final t in s.territories) {
+      t.weapon = true;
+    }
+    final session = Session(s);
+    addTearDown(session.close);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.textContaining('Destroy weapon in'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(session.state.players.first.stock.total, shotCost);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(session.state.log.last.event.kind, 'shot');
+    expect(session.state.conquest.attacksLeft, 2);
+    expect(session.state.players.first.stock.total, 0);
+    await settle(tester, 2400);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('incoming deals show what a player could build', (tester) async {
     tvScreen(tester);
     final s = gameAt(Settings(level: 2, chance: 'low', selection: 'deal'), 3, (s) => s.phase == 'trade');

@@ -84,3 +84,15 @@ Expert scored 54.0%, 51.4%, 52.7% and 53.0% against Strategic at rules levels 1 
 Domination used the first 576 pairs per matchup with the city target disabled. Of 3,456 games, 2,222 reached a cap. Expert scored 50.8% ± 1.4 percentage points against Strategic, with 214 wins, 195 losses and 743 caps. Strategic scored 60.9% against Casual and Expert scored 61.4% against Casual. The data leave Expert’s edge over Strategic in Domination uncertain.
 
 On ryze, running the native AOT `perf_bench` executable for 120 games per skill (second argument 1, 2 or 3), first-attack decisions took 12, 18 and 26 microseconds on average. The 95th percentiles were 16, 33 and 54 microseconds. Device performance may differ.
+
+## Domination catapults
+
+Run `dart run tool/campaigns.dart --seed=skillholdout --cases=576 --jobs=10 --domination=true --skill=expert --against=strategic` from `tv`. Each seed is played in both seat orders. The cap is 80 years or 20,000 steps. The baseline is build 6 (`f0ac603`). Both catapult variants cost 10 goods to build and 3 per shot, with a range of 14 map squares. Neither transfers land.
+
+| Rules | Games capped out of 1,152 | Median years for completed games |
+| --- | ---: | ---: |
+| Build 6 | 743 | 17 |
+| One attack spent per shot, up to two shots | 290 | 24 |
+| One shot per turn, independent of attacks | 300 | 24 |
+
+The independent shot keeps both attacks available for a follow-up. The ten-game difference between variants also reflects the change in shot limit. The medians exclude unfinished games, so they describe different sets of matches.
