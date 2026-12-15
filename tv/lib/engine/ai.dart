@@ -27,7 +27,7 @@ int _threat(GameState s, int p, int t) {
   return worst - defense(s, t);
 }
 
-Action? chooseAction(GameState s, int p) {
+Action? chooseAction(GameState s, int p, {void Function()? planner}) {
   if (!actors(s).contains(p)) return null;
   Action? tryIt(Action? a) => a != null && tryApply(s, a).error == null ? a : null;
   if (s.placing.contains(p) || needsStockpile(s, p)) return Action('placeStockpile', p, territory: _safest(s, p));
@@ -71,7 +71,7 @@ Action? chooseAction(GameState s, int p) {
         // The independent Domination action survives a failed or final attack.
         return _siege(s, p) ?? Action('done', p);
       }
-      return tryIt(_conquer(s, p)) ?? Action('done', p);
+      return tryIt(_conquer(s, p, planner)) ?? Action('done', p);
   }
   return null;
 }
@@ -124,7 +124,7 @@ Recipe? _cheapest(GameState s, Stock stock, String item) {
 enum _Fleet { ship, timber, gold, reserve }
 
 Action? _fleet(GameState s, int p, _Fleet mode) {
-  _encodeBoard(s, p, naval: true);
+  encodeBoard(s, p, naval: true);
   final w = core.words;
   w[14] = mode.index;
   core.fleet();
@@ -311,7 +311,7 @@ Set<int> _triedThisPhase(GameState s, int p) {
 
 // Send one position per decision, never one call per candidate or projected
 // move. The core returns the best route. The normal rules still validate it.
-void _encodeBoard(GameState s, int p, {required bool naval}) {
+void encodeBoard(GameState s, int p, {required bool naval}) {
   final map = info(s);
   final w = core.board(map, s.players.length);
   w[9] = switch (s.settings.chance) {
@@ -360,10 +360,14 @@ void _encodeBoard(GameState s, int p, {required bool naval}) {
   }
 }
 
-Action? _conquer(GameState s, int p) {
-  _encodeBoard(s, p, naval: false);
+Action? _conquer(GameState s, int p, void Function()? planner) {
+  encodeBoard(s, p, naval: false);
   final w = core.words;
-  core.plan();
+  if (planner == null) {
+    core.plan();
+  } else {
+    planner();
+  }
   final risky = s.settings.chance == 'high' && s.conquest.attacksLeft == 2 && w[16] >= 0 && winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
   if (w[16] < 0 || risky || (s.settings.domination && s.players[p].personality == Personality.rival)) {
     final shot = _siege(s, p);

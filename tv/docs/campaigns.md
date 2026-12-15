@@ -1,6 +1,6 @@
 # Testing the computer lords
 
-See [training the territory draft model](draft-training.md) for the offline strategy tournament, weight updates and held-out results.
+See [board evaluation and Encantis lookahead](board-value.md) for the post-draft experiment and [training the territory draft model](draft-training.md) for the offline strategy tournament, weight updates and held-out results.
 
 Run large batches on ryze in a private copy under `~/work`. Keep the logs and traces there. From the repository root, use the Flutter SDK on PATH and hydrate the package once with `cd tv && flutter pub get`. Run the following commands from `tv/`.
 

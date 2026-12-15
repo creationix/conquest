@@ -28,7 +28,10 @@ typedef struct w2c_core {
   u32 w2c_g0;
   u32 w2c_g1;
   f64 w2c_g2;
-  f64 w2c_g3;
+  u32 w2c_g3;
+  f64 w2c_g4;
+  f64 w2c_g5;
+  f64 w2c_g6;
   wasm_rt_memory_t w2c_memory;
 } w2c_core;
 
@@ -45,11 +48,20 @@ u32 w2c_core_buffer(w2c_core*);
 /* export: 'polish' */
 void w2c_core_polish(w2c_core*);
 
+/* export: 'describe' */
+void w2c_core_describe(w2c_core*);
+
+/* export: 'assess' */
+void w2c_core_assess(w2c_core*);
+
 /* export: 'fleet' */
 void w2c_core_fleet(w2c_core*);
 
 /* export: 'plan' */
 void w2c_core_plan(w2c_core*);
+
+/* export: 'value_plan' */
+void w2c_core_value_plan(w2c_core*);
 
 /* export: 'spread' */
 void w2c_core_spread(w2c_core*);

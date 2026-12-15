@@ -114,6 +114,20 @@ void core_polish(core_ffi* p) {
   if (p->trap == WASM_RT_TRAP_NONE) w2c_core_polish(&p->m);
 }
 
+void core_describe(core_ffi* p) {
+  ready();
+  if (p->trap != WASM_RT_TRAP_NONE) return; /* trapped before: it stays so */
+  p->trap = (int32_t)wasm_rt_impl_try();
+  if (p->trap == WASM_RT_TRAP_NONE) w2c_core_describe(&p->m);
+}
+
+void core_assess(core_ffi* p) {
+  ready();
+  if (p->trap != WASM_RT_TRAP_NONE) return; /* trapped before: it stays so */
+  p->trap = (int32_t)wasm_rt_impl_try();
+  if (p->trap == WASM_RT_TRAP_NONE) w2c_core_assess(&p->m);
+}
+
 void core_fleet(core_ffi* p) {
   ready();
   if (p->trap != WASM_RT_TRAP_NONE) return; /* trapped before: it stays so */
@@ -126,6 +140,13 @@ void core_plan(core_ffi* p) {
   if (p->trap != WASM_RT_TRAP_NONE) return; /* trapped before: it stays so */
   p->trap = (int32_t)wasm_rt_impl_try();
   if (p->trap == WASM_RT_TRAP_NONE) w2c_core_plan(&p->m);
+}
+
+void core_value_plan(core_ffi* p) {
+  ready();
+  if (p->trap != WASM_RT_TRAP_NONE) return; /* trapped before: it stays so */
+  p->trap = (int32_t)wasm_rt_impl_try();
+  if (p->trap == WASM_RT_TRAP_NONE) w2c_core_value_plan(&p->m);
 }
 
 void core_spread(core_ffi* p) {

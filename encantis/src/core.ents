@@ -222,6 +222,83 @@ func danger(t: i32) -> i32 {
   return peak - defense(t)
 }
 
+// Board evaluator. Metadata at 16000 holds the site code plus 8 for
+// a catapult. The 16 features per lord are shared by fitting and search.
+func features() {
+  for i in w[1] * 16 { w[16128 + i] = 0 }
+  for i in w[0] {
+    let t = i as i32
+    let p = owner(t)
+    continue when p < 0
+    let b = 16128 + 16 * p
+    let meta = w[16000 + t]
+    let site = meta & 7
+    let doubled = city(t)
+    let rival = 0
+    let friends = 0
+    for k in degree(t) {
+      let n = neighbor(t, k)
+      if owner(n) == p {
+        doubled = max(doubled, city(n))
+        friends += 1
+      } elif owner(n) >= 0 {
+        rival = max(rival, bearing(owner(n), t))
+      }
+    }
+    w[b] += 1
+    w[b + 1] += city(t)
+    w[b + 2] += gear(t)
+    w[b + 3] += horse(t)
+    w[b + 4] += boats(t)
+    w[b + 5] += meta >> 3
+    if site > 0 && site < 5 { w[b + 5 + site] += 1 + doubled }
+    if site == 5 { w[b + 10] += 1 }
+    w[b + 11] += friends
+    if rival > 0 {
+      let margin = defense(t) - rival
+      if margin <= 0 {
+        w[b + 12] += 1
+        w[b + 13] += city(t)
+      }
+      if margin >= 3 { w[b + 14] += 1 }
+    }
+    w[b + 15] += min(12, max(0, loot(t)))
+  }
+}
+
+export func describe() {
+  w = arena as [*]mut i32
+  features()
+}
+
+// Offline search experiment. Compare the acting lord's fitted logit
+// with the strongest remaining rival. A final elimination is decisive.
+func board_value() -> i32 {
+  features()
+  let ours = 0
+  let leader = -100000000
+  for i in w[1] {
+    let b = 16128 + 16 * i as i32
+    continue when w[b] == 0
+    let score = 0
+    for j in 16 {
+      score += w[b + j as i32] * w[16240 + j]
+    }
+    if i as i32 == w[10] { ours = score } else { leader = max(leader, score) }
+  }
+  return 10000000 when leader == -100000000
+  return ours - leader
+}
+
+export func assess() {
+  w = arena as [*]mut i32
+  w[16] = board_value()
+}
+
+global influence: f64 = 0.0
+global initial_value: i32 = 0
+global projection: f64 = 0.0
+
 func route_value(port: i32, sea: i32) -> f64 {
   let score = 0.0
   for j in w[0] {
@@ -420,6 +497,45 @@ func continuation(t: i32) -> f64 {
   return best + 0.55 * (exposed - immediate)
 }
 
+// One more likely capture after this one. Only project ownership
+// for the second move, as in the Expert continuation search.
+func future_gain(t: i32, current: i32) -> f64 {
+  let best = 0.0
+  let target = -1
+  let probability = 0.0
+  for i in degree(t) {
+    let n = neighbor(t, i)
+    continue when owner(n) == w[10] || tried(n)
+    let a = bearing(w[10], n)
+    let d = defense(n)
+    let prob = odds(a + bonus(n), d)
+    let value_gain = prob * (4.0 + 2.0 * value(n) + 10 * city(n) + 5 * gear(n))
+    continue when value_gain <= best
+    best = value_gain
+    target = n
+    probability = prob
+  }
+  return 0.0 when target < 0
+  let old = owner(target)
+  w[row(target)] = w[10]
+  let next = board_value()
+  w[row(target)] = old
+  return probability * f64(next - current)
+}
+
+// A failed move can lose cargo and the remaining action.
+func failure(m: Move) -> f64 {
+  return 0.0 when m.mode == 0
+  if m.rider != 0 { w[row(m.src) + 4] = 0 }
+  if m.gear_src >= 0 { w[row(m.gear_src) + 5] = 0 }
+  if m.mode == 3 { w[row(m.src) + 7] -= 1 }
+  let lost = board_value() - initial_value
+  if m.rider != 0 { w[row(m.src) + 4] = 1 }
+  if m.gear_src >= 0 { w[row(m.gear_src) + 5] = 1 }
+  if m.mode == 3 { w[row(m.src) + 7] += 1 }
+  return f64(lost)
+}
+
 func follow(t: i32, m: Move) -> f64 {
   let p = w[10]
   let b = row(t)
@@ -443,7 +559,16 @@ func follow(t: i32, m: Move) -> f64 {
     w[m.port + 2] -= 1
     w[m.dest + 2] += 1
   }
-  let best = if w[23] == 3 { continuation(t) } else { strategic(t) }
+  let best = 0.0
+  if w[23] == 3 { best = continuation(t) }
+  elif w[11] != 0 && w[23] != 1 { best = strategic(t) }
+  if influence != 0.0 {
+    let current = board_value()
+    projection = f64(current - initial_value)
+    if w[11] != 0 && w[16257] != 0 {
+      projection += 0.55 * future_gain(t, current)
+    }
+  }
   w[b] = old
   w[b + 4] = h
   w[b + 5] = g
@@ -495,18 +620,26 @@ func consider(t: i32, a: i32, d: i32, m: Move) {
     // A cautious, one-move player. Ignore alliances and future routes.
     return when prob < 0.45
     v = 1.0 + value(t) + 6 * city(t)
+    if influence != 0.0 { v += follow(t, m) }
   } elif w[23] == 3 {
     v += follow(t, m)
     if gear(t) != 0 { v += 5.0 }
     if city(t) != 0 { v += 10.0 }
     if loot(t) >= 0 { v += 0.8 * loot(t) }
     if high && w[11] != 0 { v += 10.0 }
-  } elif w[11] != 0 { v += follow(t, m) }
+  } elif w[11] != 0 || influence != 0.0 { v += follow(t, m) }
   if high { v += 5.0 }
   if owner(t) < 0 { v -= 0.5 }
   let risk = if m.mode == 0 { 0 } elif m.mode == 3 { 2 + m.rider } else { 1 }
   if m.gear_src >= 0 && m.mode != 1 { risk += 2 }
   let score = v * prob - (1.0 - prob) * (f64(risk) + (if w[11] != 0 { 0.7 } else { 0.0 }))
+  // A predictive correlation must not veto an otherwise worthwhile move.
+  return when score <= 0.4
+  if influence != 0.0 {
+    let expected = prob * projection
+    if prob < 1.0 && w[16258] != 0 { expected += (1.0 - prob) * failure(m) }
+    score += influence * expected
+  }
   return when score <= best_score
   best_score = score
   w[16] = t
@@ -553,10 +686,22 @@ func standings() {
 }
 
 export func plan() {
+  influence = 0.0
+  search()
+}
+
+export func value_plan() {
+  w = arena as [*]mut i32
+  influence = f64(w[16256]) / 100000.0
+  initial_value = board_value()
+  search()
+}
+
+func search() {
   w = arena as [*]mut i32
   w[16] = -1
   standings()
-  best_score = 0.4
+  best_score = -1000000.0
   let p = w[10]
   if w[23] == 3 { exposed = reply() }
   let before = prior as [*]mut f64

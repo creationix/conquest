@@ -15,6 +15,12 @@ external int _trap(Pointer<Void> p);
 external void _polish(Pointer<Void> p);
 @Native<Void Function(Pointer<Void>)>(symbol: 'core_plan')
 external void _plan(Pointer<Void> p);
+@Native<Void Function(Pointer<Void>)>(symbol: 'core_value_plan')
+external void _valuePlan(Pointer<Void> p);
+@Native<Void Function(Pointer<Void>)>(symbol: 'core_assess')
+external void _assess(Pointer<Void> p);
+@Native<Void Function(Pointer<Void>)>(symbol: 'core_describe')
+external void _describe(Pointer<Void> p);
 @Native<Void Function(Pointer<Void>)>(symbol: 'core_fleet')
 external void _fleet(Pointer<Void> p);
 
@@ -40,6 +46,9 @@ final _instance = _Instance();
 final Int32List words = (_memory(_instance.handle) + _offset(_instance.handle)).cast<Int32>().asTypedList(16384);
 void polish() => _instance.run(_polish);
 void fleet() => _instance.run(_fleet);
+void describe() => _instance.run(_describe);
+void assess() => _instance.run(_assess);
+void valuePlan() => _instance.run(_valuePlan);
 void plan() => _instance.run(_plan);
 void spread() => _instance.run(_spread);
 

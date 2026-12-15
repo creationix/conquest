@@ -1,11 +1,14 @@
 # Conquest computation in Encantis
 
-[core.ents](src/core.ents) contains four synchronous operations.
+[core.ents](src/core.ents) provides the following synchronous operations.
 
 - `spread` chooses starting cells for territory growth on each land mass.
 - `polish` improves a draft by swapping territories and scoring resource distribution and connected regions.
 - `fleet` compares the best available sea routes before and after a purchase or shipment. It also scores spare timber purchases and deliveries to friendly coasts.
 - `plan` ranks attack routes, projects a successful capture on a scratch board, checks neighboring follow-ups and discounts exposed gains. It uses no random draws.
+- The offline [board evaluation experiment](../tv/docs/board-value.md) uses `describe` to extract features, `assess` to compare a lord with its strongest rival and `value_plan` to score projected positions. Ordinary `plan` resets the influence to zero on every call, including when sharing a worker with experimental players.
+
+The experiment reserves scratch words 16000–16127 for site codes plus a catapult bit (8), 16128–16239 for seven rows of 16 features and 16240–16255 for coefficients scaled by 100,000. Words 16256–16258 set influence, follow-up and failure scoring. The output from `assess` is in word 16. All offsets are relative to `buffer()`.
 
 Dart runs the turns, validates moves, manages saves and handles the rest of the computer player's decisions. Each isolate has its own instance. The native build hook links generated C with explicit bounds checks. On web, Flutter starts after the same module loads as WebAssembly.
 

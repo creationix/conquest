@@ -9,6 +9,12 @@ external int _offset();
 external void polish();
 @JS('conquestCore.plan')
 external void plan();
+@JS('conquestCore.value_plan')
+external void valuePlan();
+@JS('conquestCore.assess')
+external void assess();
+@JS('conquestCore.describe')
+external void describe();
 @JS('conquestCore.fleet')
 external void fleet();
 

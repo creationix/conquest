@@ -153,6 +153,7 @@ List<Row> batch(
   bool domination,
   Styles styles,
   bool naval,
+  Policy candidate,
 ) {
   final rows = <Row>[];
   for (var i = start; i < end; i += stride) {
@@ -163,7 +164,7 @@ List<Row> batch(
       try {
         final row = play(
           c,
-          chooseAction,
+          candidate,
           reference: reference,
           swap: swap,
           styles: styles,
@@ -185,7 +186,7 @@ List<Row> batch(
   return rows;
 }
 
-Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
+Future<void> runCampaigns(List<String> args, {Policy? reference, Policy candidate = chooseAction}) async {
   final opts = {
     'cases': '24',
     'start': '0',
@@ -228,14 +229,14 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
   if (trace.isNotEmpty) {
     final sink = File(trace).openWrite();
     try {
-      rows.addAll(batch(suite, start, start + n, 1, years, opponent, sink, depth, against, domination, styles, naval));
+      rows.addAll(batch(suite, start, start + n, 1, years, opponent, sink, depth, against, domination, styles, naval, candidate));
     } finally {
       await sink.close();
     }
   } else {
     final shards = await Future.wait([
       for (var j = 0; j < jobs; j++)
-        Isolate.run(() => batch(suite, start + j, start + n, jobs, years, opponent, null, depth, against, domination, styles, naval)),
+        Isolate.run(() => batch(suite, start + j, start + n, jobs, years, opponent, null, depth, against, domination, styles, naval, candidate)),
     ]);
     for (var i = 0; i < n; i++) {
       final legs = opponent == null ? 1 : 2;
