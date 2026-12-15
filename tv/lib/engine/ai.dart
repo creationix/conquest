@@ -488,28 +488,33 @@ GameState? stepAi(GameState s) => nextAi(s)?.after;
 Action? _siege(GameState s, int p) {
   // With no good attack, break a defense that blocks a follow-up.
   var best = -1, bestScore = -1;
+  String? piece;
   for (final id in catapultTargets(s, p).keys) {
     final t = s.territories[id];
-    final hit = catapultHit(t)!;
-    final loss = hit == 'weapon'
-        ? 3
-        : hit == 'horse'
-        ? 1
-        : 2;
-    var score = 0;
-    for (final n in [id, if (hit != 'boat') ...neighbors(s, id)]) {
-      if (s.territories[n].owner != t.owner) continue;
-      final a = bearing(s, p, n);
-      if (a == 0) continue;
-      final d = defense(s, n);
-      final gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
-      score += loss + (gain * 100).round();
-    }
-    if (score > bestScore) {
-      best = id;
-      bestScore = score;
+    for (final hit in shotOptions(t)) {
+      final loss = hit == 'catapult'
+          ? 0
+          : hit == 'weapon'
+          ? 3
+          : hit == 'horse'
+          ? 1
+          : 2;
+      var score = hit == 'catapult' ? 8 : 0;
+      for (final n in [id, if (hit != 'boat') ...neighbors(s, id)]) {
+        if (s.territories[n].owner != t.owner) continue;
+        final a = bearing(s, p, n);
+        if (a == 0) continue;
+        final d = defense(s, n);
+        final gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
+        score += loss + (gain * 100).round();
+      }
+      if (score > bestScore) {
+        best = id;
+        bestScore = score;
+        piece = hit;
+      }
     }
   }
-  if (best >= 0) return Action('fireCatapult', p, target: best);
+  if (best >= 0) return Action('fireCatapult', p, target: best, item: piece);
   return null;
 }

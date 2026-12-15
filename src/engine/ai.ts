@@ -7,7 +7,7 @@ import {
   affordable,
   bearing,
   canPay,
-  catapultCost, catapultTargets, catapultHit, shotCost, stockSize, targetsFrom,
+  catapultCost, catapultTargets, shotOptions, shotCost, stockSize, targetsFrom,
   canPlace,
   cityCount,
   currentPlayer,
@@ -306,24 +306,28 @@ function conquer(s: GameState, p: number): Action | null {
     winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
   if (w[16] < 0 || risky) {
     let best = -1, bestScore = -1;
+    let item: ReturnType<typeof shotOptions>[number] | undefined;
     for (const id of catapultTargets(s, p).keys()) {
-      const t = s.territories[id], hit = catapultHit(t);
-      const loss = hit === 'weapon' ? 3 : hit === 'horse' ? 1 : 2;
-      let score = 0;
-      for (const n of hit === 'boat' ? [id] : [id, ...neighbors(s, id)]) {
-        if (s.territories[n].owner !== t.owner) continue;
-        const a = bearing(s, p, n);
-        if (!a) continue;
-        const d = defense(s, n);
-        const gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
-        score += loss + Math.round(gain * 100);
-      }
-      if (score > bestScore) {
-        best = id;
-        bestScore = score;
+      const t = s.territories[id];
+      for (const hit of shotOptions(t)) {
+        const loss = hit === 'catapult' ? 0 : hit === 'weapon' ? 3 : hit === 'horse' ? 1 : 2;
+        let score = hit === 'catapult' ? 8 : 0;
+        for (const n of hit === 'boat' ? [id] : [id, ...neighbors(s, id)]) {
+          if (s.territories[n].owner !== t.owner) continue;
+          const a = bearing(s, p, n);
+          if (!a) continue;
+          const d = defense(s, n);
+          const gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
+          score += loss + Math.round(gain * 100);
+        }
+        if (score > bestScore) {
+          best = id;
+          bestScore = score;
+          item = hit;
+        }
       }
     }
-    if (best >= 0) return {type: 'fireCatapult', player: p, target: best};
+    if (best >= 0) return {type: 'fireCatapult', player: p, target: best, item};
   }
   if (w[16] >= 0) {
     const from = w[18];

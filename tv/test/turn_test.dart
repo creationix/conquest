@@ -59,6 +59,7 @@ void main() {
       ..stockpile = territoriesOf(s, 0).first;
     for (final t in s.territories) {
       t.weapon = true;
+      if (t.owner != 0) t.catapult = true;
     }
     final session = Session(s);
     addTearDown(session.close);
@@ -69,15 +70,20 @@ void main() {
     await settle(tester);
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
-    expect(find.textContaining('Destroy weapon in'), findsOneWidget);
+    expect(find.textContaining('Destroy catapult in'), findsOneWidget);
+    expect(find.text('Destroy weapon'), findsOneWidget);
     await key(tester, LogicalKeyboardKey.escape);
     await settle(tester);
     expect(session.state.players.first.stock.total, shotCost);
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await settle(tester);
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
     expect(session.state.log.last.event.kind, 'shot');
+    expect(session.state.log.last.event['item'], 'weapon');
+    expect(session.state.territories[session.state.log.last.event.i('target')].catapult, isTrue);
     expect(session.state.conquest.attacksLeft, 2);
     expect(session.state.players.first.stock.total, 0);
     await settle(tester, 2400);

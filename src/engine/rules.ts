@@ -76,12 +76,9 @@ function payCatapult(stock: Stock, price: number) {
   for (let i = 0; i < price; i++) stock[GOODS.reduce((a, b) => stock[a] > stock[b] ? a : b)]--;
 }
 
-export function catapultHit(t: TerritoryState) {
-  if (t.weapon) return 'weapon';
-  if (t.city) return 'city';
-  if (t.boats.length) return 'boat';
-  if (t.horse) return 'horse';
-  return null;
+export function shotOptions(t: TerritoryState) {
+  return (['catapult', 'weapon', 'city', 'boat', 'horse'] as const)
+    .filter(k => k === 'boat' ? t.boats.length : t[k]);
 }
 
 export function catapultTargets(s: GameState, p: number) {
@@ -109,7 +106,7 @@ function distanceSquared(s: GameState, from: number, id: number) {
 export function targetsFrom(s: GameState, p: number, from: number) {
   const ids: number[] = [];
   s.territories.forEach((t, id) => {
-    if (t.owner >= 0 && t.owner !== p && catapultHit(t) && distanceSquared(s, from, id) <= 14 * 14) ids.push(id);
+    if (t.owner >= 0 && t.owner !== p && shotOptions(t).length && distanceSquared(s, from, id) <= 14 * 14) ids.push(id);
   });
   return ids;
 }
@@ -908,8 +905,9 @@ export function apply(state: GameState, action: Action): GameState {
       const target = action.target;
       const from = catapultTargets(s, p).get(target);
       if (from === undefined) return fail('Cannot fire there');
+      const t = s.territories[target], options = shotOptions(t), item = action.item ?? options[0];
+      if (!options.includes(item)) return fail('That piece is not here');
       payCatapult(player.stock, shotCost);
-      const t = s.territories[target], item = catapultHit(t)!;
       if (item === 'boat') t.boats.pop();
       else t[item] = false;
       s.conquest.firedCatapult = true;

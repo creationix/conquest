@@ -141,6 +141,34 @@ void main() {
     expect(captured.territories.last.catapult, isTrue);
   });
 
+  test('a rear catapult can target a rear piece, with the enemy catapult first', () {
+    final s = line([0, 0, 1, 1]);
+    s.settings.citiesToWin = 0;
+    s.players.first
+      ..stockpile = 0
+      ..stock = Stock(shotCost);
+    s.territories.first.catapult = true;
+    s.territories.last
+      ..catapult = true
+      ..weapon = true
+      ..city = true;
+    expect(catapultTargets(s, 0), {3: 0});
+    GameState fire(String? item) => apply(s, Action.fromJson(Action('fireCatapult', 0, target: 3, item: item).toJson()));
+    final auto = fire(null);
+    expect(auto.territories.last.catapult, isFalse);
+    expect(auto.territories.last.weapon, isTrue);
+    final chosen = fire('city');
+    expect(chosen.territories.last.catapult, isTrue);
+    expect(chosen.territories.last.city, isFalse);
+    expect(chosen.log.last.event['item'], 'city');
+    expect(() => fire('horse'), throwsA(isA<RuleError>()));
+    expect(() => fire('stockpile'), throwsA(isA<RuleError>()));
+    s.territories.last
+      ..weapon = false
+      ..city = false;
+    expect(fire('catapult').territories.last.catapult, isFalse);
+  });
+
   test('a shot removes exactly one asset without taking land or loot', () {
     var s = line([0, 1]);
     s.settings.citiesToWin = 0;
@@ -185,7 +213,7 @@ void main() {
       s.territories[p.id].city = true;
     }
     s.conquest.attacksLeft = 0;
-    final hit = apply(s, const Action('fireCatapult', 0, target: 1));
+    final hit = apply(s, const Action('fireCatapult', 0, target: 1, item: 'city'));
     expect(hit.conquest.attacksLeft, 0);
     expect(hit.conquest.firedCatapult, isTrue);
     final next = apply(hit, const Action('done', 0));

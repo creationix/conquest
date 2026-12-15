@@ -163,7 +163,7 @@ export interface GameState {
 
 export type Action =
   | { type: 'buildCatapult'; player: number; territory: number }
-  | { type: 'fireCatapult'; player: number; target: number }
+  | { type: 'fireCatapult'; player: number; target: number; item?: 'catapult' | 'weapon' | 'city' | 'boat' | 'horse' }
   | { type: 'pick'; player: number; territory: number }
   | { type: 'placeStockpile'; player: number; territory: number }
   | { type: 'build'; player: number; item: Item; territory: number; pay: Pay; sea?: number }

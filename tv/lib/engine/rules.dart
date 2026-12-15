@@ -54,14 +54,15 @@ bool canPay(Stock stock, Stock cost) => goods.every((g) => stock[g] >= cost[g]);
 const catapultCost = 8;
 const shotCost = 3;
 
-// Highest defense bonus first. A city also boosts income, so wins a tie.
-String? catapultHit(TerritoryState t) {
-  if (t.weapon) return 'weapon';
-  if (t.city) return 'city';
-  if (t.boats.isNotEmpty) return 'boat';
-  if (t.horse) return 'horse';
-  return null;
-}
+// Most expensive piece first, then defensive value for ordinary pieces.
+List<String> shotOptions(TerritoryState t) => [
+  if (t.catapult) 'catapult',
+  if (t.weapon) 'weapon',
+  if (t.city) 'city',
+  if (t.boats.isNotEmpty) 'boat',
+  if (t.horse) 'horse',
+];
+String? catapultHit(TerritoryState t) => shotOptions(t).firstOrNull;
 
 // Spend the most plentiful goods first, keeping gold for flexible purchases
 // when amounts tie. The UI previews this same deterministic payment.
@@ -915,10 +916,14 @@ GameState apply(GameState state, Action action) {
       final target = action.target ?? -1;
       final origin = catapultTargets(s, p)[target];
       if (origin == null) fail('Cannot fire there');
-      _payCatapult(player.stock, shotCost);
       final land = s.territories[target];
-      final hit = catapultHit(land)!;
+      final options = shotOptions(land);
+      final hit = action.item ?? options.first;
+      if (!options.contains(hit)) fail('That piece is not here');
+      _payCatapult(player.stock, shotCost);
       switch (hit) {
+        case 'catapult':
+          land.catapult = false;
         case 'weapon':
           land.weapon = false;
         case 'city':

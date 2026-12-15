@@ -1352,6 +1352,7 @@ class _GameScreenState extends State<GameScreen> {
     VoidCallback? onBack,
     int? start,
     bool Function(int t)? confirmFirst,
+    List<Widget> Function(int t)? alternatives,
     String? cancelLabel,
     VoidCallback? onCancel,
     List<Widget> header = const [],
@@ -1376,6 +1377,7 @@ class _GameScreenState extends State<GameScreen> {
               onChoose(picked);
             },
           ),
+          if (alternatives != null) ...alternatives(picked),
           _gap(),
           TvButton('Choose another land', onPressed: () => setState(() => _picked = null)),
           if (onCancel != null) ...[
@@ -2729,12 +2731,18 @@ class _GameScreenState extends State<GameScreen> {
     final shots = catapultTargets(s, seat);
     if (_mode == 'catapult') {
       if (shots.isNotEmpty) {
+        void fire(int t, String item) {
+          _picked = null;
+          mode('menu');
+          _act(Action('fireCatapult', seat, target: t, item: item));
+        }
+
         return _pickPanel(
           seat,
           title: 'Aim catapult',
-          hint: 'Destroy one asset. The rival keeps the land.',
+          hint: _picked == null ? 'Choose a land within $catapultRange squares.' : 'Choose one piece to destroy. The rival keeps the land.',
           header: [_p('Spend ${costText(catapultPayment(p.stock, shotCost))} · ${p.stock.total - shotCost} goods left')],
-          preview: (t) => [_p('From ${_tname(shots[t]!)} · destroys one ${catapultHit(s.territories[t])}')],
+          preview: (t) => [_p('From ${_tname(shots[t]!)} · ${shotOptions(s.territories[t]).join(', ')}')],
           lands: shots.keys.toSet(),
           start: shots.keys.first,
           confirmFirst: (_) => true,
@@ -2743,10 +2751,10 @@ class _GameScreenState extends State<GameScreen> {
               : _picked == null
               ? 'Choose ${_tname(t)}'
               : 'Destroy ${catapultHit(s.territories[t])} in ${_tname(t)}',
-          onChoose: (t) {
-            mode('menu');
-            _act(Action('fireCatapult', seat, target: t));
-          },
+          onChoose: (t) => fire(t, catapultHit(s.territories[t])!),
+          alternatives: (t) => [
+            for (final item in shotOptions(s.territories[t]).skip(1)) ...[_gap(), TvButton('Destroy $item', icon: item, onPressed: () => fire(t, item))],
+          ],
           onBack: () => mode('menu'),
           onCancel: () => mode('menu'),
           hl: (t) => Highlight(selectable: shots.keys.toSet(), target: t, arc: t == null ? null : (shots[t]!, t)),

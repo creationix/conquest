@@ -111,3 +111,20 @@ The same 576 paired seeds compare six prices for a catapult that fires from its 
 | 6 | 2 | 337 |
 
 Use 8 goods to build and 3 to fire. Only three games separate 7 and 8, so there is little evidence to favor one over the other. The higher price keeps placement a bigger investment. Cheaper shots increased the number of unfinished games at both build prices tested.
+
+### Choosing a piece and trading
+
+With enemy catapults now vulnerable and the AI choosing a piece, 284 of the same 1,152 games reached the cap. Across 50,414 shots the median distance rounded to 7 squares. A rear land has no neighbor of a different owner, including unclaimed neighbors. Of the shots, 11,063 started in the rear, 13,075 ended in the rear and 4,938 did both.
+
+For the economy experiment, restrict the same run to 720 games starting with at least three lords and level 2 or higher. Fixed builds use equal quantities of timber, iron and gold. The experimental rules changed affordability and payment, leaving AI spending reserves and trade valuations unchanged. In the pass runs every AI marked itself ready without proposing a deal.
+
+| Build | Fire | Deals accepted | Games with a shot | Games capped |
+| --- | --- | ---: | ---: | ---: |
+| 8 flexible | 3 flexible | 18,467 | 694 | 221 |
+| 1 each | 1 coal | 21,778 | 707 | 259 |
+| 2 each | 1 coal | 19,511 | 651 | 253 |
+| 2 each | 2 coal | 19,663 | 631 | 241 |
+| 8 flexible, pass | 3 flexible | 0 | 681 | 175 |
+| 1 each, pass | 1 coal | 0 | 611 | 200 |
+
+Trading improved access to shots more under the one-of-each recipe. More games also reached the cap. Longer games provide more trading opportunities, and these recipes change the total cost as well as the mix of goods. Keep flexible payment for now.

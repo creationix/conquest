@@ -29,7 +29,7 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
     if (overview || settings.domination)
       (
         'Catapults · Domination only',
-        'Choose a land in Development and spend $catapultCost goods to place a catapult. Each land holds one. Fire once per lord per Conquest turn for $shotCost goods, keeping both attacks. The nearest catapult in range fires up to $catapultRange squares, even across water.',
+        'Choose a land in Development and spend $catapultCost goods to place a catapult. Each land holds one. Fire once per lord per Conquest turn for $shotCost goods, keeping both attacks. The nearest catapult in range fires up to $catapultRange squares, even across water. Both lands can be behind the front line.',
       ),
     if (overview || settings.domination)
       (
@@ -39,7 +39,7 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
     if (overview || settings.domination)
       (
         'What a shot destroys',
-        'One hit removes the first thing present in this order — weapon, city, one boat, horse. The land, its resource site and stockpile stay with its owner. Follow up with an ordinary attack to take it.',
+        'Choose one piece to destroy. The first choice is the enemy catapult, then a weapon, city, one boat or horse. The land, its resource site and stockpile stay with its owner. Follow up with an ordinary attack to take it.',
       ),
     if (!overview)
       switch (level) {
