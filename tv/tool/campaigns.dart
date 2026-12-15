@@ -14,6 +14,9 @@ typedef Row = Map<String, Object?>;
 
 const skills = ['casual', 'strategic', 'expert'];
 
+typedef Styles = ({Personality first, Personality second});
+const standard = (first: Personality.balanced, second: Personality.balanced);
+
 class Scenario {
   final int index, players;
   final Settings settings;
@@ -46,10 +49,24 @@ class Scenario {
   }
 }
 
-Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, int years = 80, IOSink? trace, int depth = 2, int against = 2}) {
+Row play(
+  Scenario c,
+  Policy candidate, {
+  Policy? reference,
+  bool swap = false,
+  int years = 80,
+  IOSink? trace,
+  int depth = 2,
+  int against = 2,
+  Styles styles = standard,
+}) {
   bool testing(int p) => reference == null || c.seats.contains(p) != swap;
-  var s = createGame(c.settings, [for (var i = 0; i < c.players; i++) PlayerSetup(colors[i].name, i, true, aiDepth: testing(i) ? depth : against)]);
+  var s = createGame(c.settings, [
+    for (var i = 0; i < c.players; i++)
+      PlayerSetup(colors[i].name, i, true, personality: testing(i) ? styles.first : styles.second, aiDepth: testing(i) ? depth : against),
+  ]);
   final counts = <String, int>{};
+  final shots = <String, int>{};
   final first = s.order.first;
   var steps = 0;
   while (s.phase != 'over' && s.year <= years && steps < 20000) {
@@ -69,6 +86,10 @@ Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, in
       'respond' => action.accept == true ? 'accepted' : 'declined',
       _ => action.type,
     };
+    if (action.type == 'fireCatapult') {
+      final shot = '${testing(action.player) ? "candidate" : "reference"}-${action.item}';
+      shots[shot] = (shots[shot] ?? 0) + 1;
+    }
     counts[key] = (counts[key] ?? 0) + 1;
     // Do not use nextAi's UI recovery path: illegal decisions must fail here.
     final next = tryApply(s, action);
@@ -102,17 +123,42 @@ Row play(Scenario c, Policy candidate, {Policy? reference, bool swap = false, in
     'years': math.min(s.year, years),
     'steps': steps,
     'actions': counts,
+    if (shots.isNotEmpty) 'shots': shots,
   };
 }
 
-List<Row> batch(String suite, int start, int end, int stride, int years, Policy? reference, IOSink? trace, int depth, int against, bool domination) {
+List<Row> batch(
+  String suite,
+  int start,
+  int end,
+  int stride,
+  int years,
+  Policy? reference,
+  IOSink? trace,
+  int depth,
+  int against,
+  bool domination,
+  Styles styles,
+) {
   final rows = <Row>[];
   for (var i = start; i < end; i += stride) {
     final c = Scenario.at(suite, i);
     if (domination) c.settings.citiesToWin = 0;
     for (final swap in [false, if (reference != null) true]) {
       try {
-        final row = play(c, chooseAction, reference: reference, swap: swap, years: years, trace: trace, depth: depth, against: against == 0 ? 2 : against);
+        final row = play(
+          c,
+          chooseAction,
+          reference: reference,
+          swap: swap,
+          styles: styles,
+          years: years,
+          trace: trace,
+          depth: depth,
+          against: against == 0 ? 2 : against,
+        );
+        row['style'] = styles.first.name;
+        if (reference != null) row['opponentStyle'] = styles.second.name;
         row['skill'] = skills[depth - 1];
         if (against != 0) row['against'] = skills[against - 1];
         rows.add(row);
@@ -135,6 +181,8 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
     'skill': 'strategic',
     'against': '',
     'domination': 'false',
+    'style': 'balanced',
+    'opponent-style': 'balanced',
   };
   for (final arg in args) {
     final parts = arg.split('=');
@@ -152,6 +200,9 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
   final depth = skills.indexOf(opts['skill']!) + 1;
   final against = skills.indexOf(opts['against']!) + 1;
   final domination = bool.parse(opts['domination']!);
+  final styles = (first: Personality.values.byName(opts['style']!), second: Personality.values.byName(opts['opponent-style']!));
+  if (styles != standard && !domination) throw ArgumentError('Personalities require --domination=true');
+  if (styles.second != Personality.balanced && against == 0) throw ArgumentError('Supply --against for an opponent style');
   if (depth == 0 || (opts['against']!.isNotEmpty && (against == 0 || reference != null))) {
     throw ArgumentError('Choose --skill and --against from $skills. A reference file replaces --against.');
   }
@@ -160,13 +211,13 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
   if (trace.isNotEmpty) {
     final sink = File(trace).openWrite();
     try {
-      rows.addAll(batch(suite, start, start + n, 1, years, opponent, sink, depth, against, domination));
+      rows.addAll(batch(suite, start, start + n, 1, years, opponent, sink, depth, against, domination, styles));
     } finally {
       await sink.close();
     }
   } else {
     final shards = await Future.wait([
-      for (var j = 0; j < jobs; j++) Isolate.run(() => batch(suite, start + j, start + n, jobs, years, opponent, null, depth, against, domination)),
+      for (var j = 0; j < jobs; j++) Isolate.run(() => batch(suite, start + j, start + n, jobs, years, opponent, null, depth, against, domination, styles)),
     ]);
     for (var i = 0; i < n; i++) {
       final legs = opponent == null ? 1 : 2;
@@ -186,7 +237,7 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
     stderr.writeln('$label  games ${group.length}  capped $caps  median years ${completed.isEmpty ? "-" : completed[completed.length ~/ 2]}$score');
   }
 
-  report(against == 0 ? 'All' : '${skills[depth - 1]} vs ${skills[against - 1]}', rows);
+  report(against == 0 ? 'All' : '${skills[depth - 1]} ${styles.first.name} vs ${skills[against - 1]} ${styles.second.name}', rows);
   final groups = <String, List<Row>>{};
   for (final row in rows) {
     final settings = row['settings'] as Row;

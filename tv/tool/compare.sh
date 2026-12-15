@@ -5,7 +5,7 @@ set -eu
 mkdir -p .dart_tool
 dir=$(mktemp -d .dart_tool/compare.XXXXXX)
 trap 'rm -f "$dir/reference.dart" "$dir/run.dart"; rmdir "$dir"' EXIT
-sed "s|^import '\([a-z_]*\.dart\)';|import 'package:conquest_tv/engine/\1';|" > "$dir/reference.dart"
+sed "s|^import '\([a-z_]*\.dart\)'|import 'package:conquest_tv/engine/\1'|" > "$dir/reference.dart"
 cat > "$dir/run.dart" <<'DART'
 import '../../tool/campaigns.dart' as arena;
 import '../../tool/trade_audit.dart';

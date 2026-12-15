@@ -80,7 +80,7 @@ export function chooseAction(s: GameState, p: number): Action | null {
         const threshold = s.settings.chance === 'high' ? 0.2 : 0.5;
         return winOdds(s, att, def) >= threshold ? { type: 'attack', player: p } : { type: 'cancel', player: p };
       }
-      if (s.conquest.attacksLeft <= 0) return { type: 'done', player: p };
+      if (s.conquest.attacksLeft <= 0) return siege(s, p) ?? { type: 'done', player: p };
       return tryIt(conquer(s, p)) ?? { type: 'done', player: p };
     }
   }
@@ -135,12 +135,15 @@ function develop(s: GameState, p: number): Action | null {
   const mine = territoriesOf(s, p);
   if (s.settings.citiesToWin === 0) {
     const built = mine.some(t => s.territories[t].catapult);
-    if (!built && stockSize(stock) >= catapultCost) {
+    const style = s.players[p].personality;
+    const savingYear = style === 'builder' ? 14 : style === 'rival' ? 8 : 10;
+    if (!built && stockSize(stock) >= catapultCost && (s.year >= savingYear || stockSize(stock) >= catapultCost + 4)) {
       const scores = coverage(s, p);
       const territory = mine.reduce((a, b) => scores[a] >= scores[b] ? a : b);
       return {type: 'buildCatapult', player: p, territory};
     }
-    if (built ? stockSize(stock) < shotCost + 4 : s.year >= 6) return null;
+    if (!built && s.year >= savingYear) return null;
+    if (built && style !== 'builder' && s.year >= savingYear + 4 && stockSize(stock) < shotCost + 4) return null;
   }
   const items = affordable(s, p);
   if (items.includes('city')) {
@@ -271,6 +274,34 @@ const core = new WebAssembly.Instance(new WebAssembly.Module(
 )).exports as { memory: WebAssembly.Memory; buffer(): number; plan(): void };
 const words = new Int32Array(core.memory.buffer, core.buffer(), 16384);
 
+function siege(s: GameState, p: number): Action | null {
+  let best = -1, bestScore = -1;
+  let item: ReturnType<typeof shotOptions>[number] | undefined;
+  for (const id of catapultTargets(s, p).keys()) {
+    const t = s.territories[id];
+    for (const hit of shotOptions(t)) {
+      const loss = hit === 'catapult' ? 0 : hit === 'weapon' ? 3 : hit === 'horse' ? 1 : 2;
+      let score = hit === 'catapult' ? 8 : 0;
+      for (const n of hit === 'boat' ? [id] : [id, ...neighbors(s, id)]) {
+        if (s.territories[n].owner !== t.owner) continue;
+        const a = bearing(s, p, n);
+        if (!a) continue;
+        const d = defense(s, n);
+        const gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
+        score += loss + Math.round(gain * 100);
+      }
+      if (s.players[p].personality === 'rival' && hit === 'catapult') score += 150;
+      if (score > bestScore) {
+        best = id;
+        bestScore = score;
+        item = hit;
+      }
+    }
+  }
+  if (best >= 0) return {type: 'fireCatapult', player: p, target: best, item};
+  return null;
+}
+
 function conquer(s: GameState, p: number): Action | null {
   const map = info(s);
   const w = words;
@@ -304,30 +335,9 @@ function conquer(s: GameState, p: number): Action | null {
   core.plan();
   const risky = s.settings.chance === 'high' && s.conquest.attacksLeft === 2 && w[16] >= 0 &&
     winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
-  if (w[16] < 0 || risky) {
-    let best = -1, bestScore = -1;
-    let item: ReturnType<typeof shotOptions>[number] | undefined;
-    for (const id of catapultTargets(s, p).keys()) {
-      const t = s.territories[id];
-      for (const hit of shotOptions(t)) {
-        const loss = hit === 'catapult' ? 0 : hit === 'weapon' ? 3 : hit === 'horse' ? 1 : 2;
-        let score = hit === 'catapult' ? 8 : 0;
-        for (const n of hit === 'boat' ? [id] : [id, ...neighbors(s, id)]) {
-          if (s.territories[n].owner !== t.owner) continue;
-          const a = bearing(s, p, n);
-          if (!a) continue;
-          const d = defense(s, n);
-          const gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
-          score += loss + Math.round(gain * 100);
-        }
-        if (score > bestScore) {
-          best = id;
-          bestScore = score;
-          item = hit;
-        }
-      }
-    }
-    if (best >= 0) return {type: 'fireCatapult', player: p, target: best, item};
+  if (w[16] < 0 || risky || (s.settings.citiesToWin === 0 && s.players[p].personality === 'rival')) {
+    const shot = siege(s, p);
+    if (shot) return shot;
   }
   if (w[16] >= 0) {
     const from = w[18];

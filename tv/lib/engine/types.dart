@@ -93,14 +93,26 @@ int _aiDepth(Map<String, dynamic> j) => switch (j['aiDepth']) {
   _ => 2,
 };
 
+enum Personality { balanced, builder, rival }
+
+Personality _personality(Map<String, dynamic> j) => Personality.values.where((v) => v.name == j['personality']).firstOrNull ?? Personality.balanced;
+
 class PlayerSetup {
   String name;
   int color;
   bool ai;
   int aiDepth;
-  PlayerSetup(this.name, this.color, this.ai, {this.aiDepth = 2});
-  Map<String, Object?> toJson() => {'name': name, 'color': color, 'ai': ai, if (aiDepth != 2) 'aiDepth': aiDepth};
-  factory PlayerSetup.fromJson(Map<String, dynamic> j) => PlayerSetup(j['name'] as String, j['color'] as int, j['ai'] as bool, aiDepth: _aiDepth(j));
+  Personality personality;
+  PlayerSetup(this.name, this.color, this.ai, {this.personality = Personality.balanced, this.aiDepth = 2});
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'color': color,
+    'ai': ai,
+    if (personality != Personality.balanced) 'personality': personality.name,
+    if (aiDepth != 2) 'aiDepth': aiDepth,
+  };
+  factory PlayerSetup.fromJson(Map<String, dynamic> j) =>
+      PlayerSetup(j['name'] as String, j['color'] as int, j['ai'] as bool, personality: _personality(j), aiDepth: _aiDepth(j));
 }
 
 class Player {
@@ -109,18 +121,30 @@ class Player {
   int color;
   bool ai;
   int aiDepth;
+  Personality personality;
   bool alive;
   Stock stock;
 
   /// Territory holding this player's stockpile, or -1 when it must be placed.
   int stockpile;
-  Player({required this.id, required this.name, required this.color, required this.ai, this.aiDepth = 2, this.alive = true, Stock? stock, this.stockpile = -1})
-    : stock = stock ?? Stock();
-  Player copy() => Player(id: id, name: name, color: color, ai: ai, aiDepth: aiDepth, alive: alive, stock: stock.copy(), stockpile: stockpile);
+  Player({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.ai,
+    this.personality = Personality.balanced,
+    this.aiDepth = 2,
+    this.alive = true,
+    Stock? stock,
+    this.stockpile = -1,
+  }) : stock = stock ?? Stock();
+  Player copy() =>
+      Player(id: id, name: name, color: color, ai: ai, personality: personality, aiDepth: aiDepth, alive: alive, stock: stock.copy(), stockpile: stockpile);
   Map<String, Object?> toJson() => {
     'name': name,
     'color': color,
     'ai': ai,
+    if (personality != Personality.balanced) 'personality': personality.name,
     if (aiDepth != 2) 'aiDepth': aiDepth,
     'id': id,
     'alive': alive,
@@ -132,6 +156,7 @@ class Player {
     name: j['name'] as String,
     color: j['color'] as int,
     ai: j['ai'] as bool,
+    personality: _personality(j),
     aiDepth: _aiDepth(j),
     alive: j['alive'] as bool,
     stock: Stock.fromJson(j['stock'] as Map<String, dynamic>),

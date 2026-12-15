@@ -128,3 +128,46 @@ For the economy experiment, restrict the same run to 720 games starting with at 
 | 1 each, pass | 1 coal | 0 | 611 | 200 |
 
 Trading improved access to shots more under the one-of-each recipe. More games also reached the cap. Longer games provide more trading opportunities, and these recipes change the total cost as well as the mix of goods. Keep flexible payment for now.
+
+## Domination personalities
+
+Set Victory to Domination to choose a style on each computer seat. The skill selector still controls search depth. Old and unrecognized styles use Balanced. Styles stay in the lobby when switching victory conditions and have no effect during a city race.
+
+The design follows the idea of expressing preferences through a few explicit priorities from [Holmgård’s procedural personas research](https://en.itu.dk/-/media/EN/Research/PhD-Programme/PhD-defences/2015/Holmgard2015_Procedural_Personas_for_Player_Decision_Modeling_and_Procedural_Content_Generation-1-pdf.pdf). Each style uses the same Encantis search and game rules. The timing and preferences below come from Conquest experiments.
+
+- **Balanced** starts saving in year 10 and holds back goods for shots from year 14.
+- **Builder** starts saving in year 14 and keeps spending available goods on development after building a catapult.
+- **Rival** starts saving in year 8, reserves goods from year 12 and takes its independent action early, favoring enemy catapults.
+
+All three can build earlier with four goods left over and use the independent action even after the regular moves run out. In the initial Strategic screening, saving from year two scored 34.9% against the year-six policy. Delaying until year ten with the surplus exception scored 57.2%. Changing only the end-of-turn decision scored 53.0% against the previous AI.
+
+### Reproducing the tournament
+
+From tv/ on ryze, use the native CLI to compare equal skills on the same maps. Each game records the styles and a separate count of shots by policy and piece. Omit --against for single-policy play. The comparison script can also take a previous ai.dart snapshot in place of --against.
+
+```sh
+dart build cli -t tool/campaigns.dart -o build/arena
+for skill in casual strategic expert; do
+  for pair in 'builder balanced' 'rival balanced' 'rival builder'; do
+    set -- $pair
+    build/arena/bundle/bin/campaigns --domination=true --seed=lordsfinal --cases=576 --jobs=12 \
+      --skill="$skill" --against="$skill" --style="$1" --opponent-style="$2" > "../$skill-$1-$2.jsonl"
+  done
+done
+git show e9a74d1:tv/lib/engine/ai.dart > ../before.dart
+sh tool/compare.sh --domination=true --seed=lordscheck --cases=1152 --jobs=12 < ../before.dart > ../check.jsonl
+```
+
+### Held-out results
+
+The tournament covered all four rule levels, two to seven lords, varied resources, chance, selection, water and world settings. Each matchup used 576 scenarios played twice at each skill for 3,456 games. Scores give the first style half credit for capped games. Approximate 95% intervals use the standard error across scenarios after averaging both seat assignments and all three skills within each scenario.
+
+| Matchup | Casual | Strategic | Expert | Overall | Wins | Losses | Capped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Builder vs Balanced | 53.3% | 52.0% | 52.5% | 52.6% ± 0.7 pp | 1,324 | 1,143 | 989 |
+| Rival vs Balanced | 48.0% | 49.3% | 49.6% | 49.0% ± 0.9 pp | 1,240 | 1,310 | 906 |
+| Rival vs Builder | 44.8% | 47.8% | 48.2% | 46.9% ± 0.9 pp | 1,099 | 1,312 | 1,045 |
+
+Rival spent 63.5% of its shots on enemy catapults, compared with 27.2% for Balanced and 28.0% for Builder. Builder scored highest while Balanced had fewer capped games in its matchups. Across the tournament 2,940 of 10,368 games reached year 80, including 2,055 with two lords left. Extending the Strategic Rival vs Builder replay to 160 years reduced caps from 341 to 265. A capped game need not be a permanent stalemate.
+
+Against the previous AI at e9a74d1, Strategic Balanced scored 61.7% ± 1.4 percentage points in 1,152 separate swapped pairs (1,184 wins, 646 losses, 474 caps). On the same 1,152 maps in single-policy play, the previous AI capped 257 games and Balanced capped 255. Completed games had median lengths of 22 and 21 years respectively. The stronger default still leaves a substantial long-game problem.

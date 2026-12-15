@@ -17,7 +17,14 @@ void main() {
     final c = cases[i];
     test('game ${c['seed']} (level ${c['level']}, ${c['selection']}, ${c['map']['kind']} ${c['map']['size']})', () {
       var s = createGame(Settings.fromJson(c), [
-        for (var p = 0; p < (c['players'] as int); p++) PlayerSetup(colors[p].name, p, true, aiDepth: (c['aiDepths'] as List?)?[p] as int? ?? 2),
+        for (var p = 0; p < (c['players'] as int); p++)
+          PlayerSetup(
+            colors[p].name,
+            p,
+            true,
+            personality: Personality.values.byName((c['styles'] as List?)?[p] as String? ?? 'balanced'),
+            aiDepth: (c['aiDepths'] as List?)?[p] as int? ?? 2,
+          ),
       ]);
       for (var steps = 0; s.phase != 'over' && steps < 4000; steps++) {
         final next = stepAi(s);
@@ -43,7 +50,14 @@ void main() {
   test('a saved game loads back the same', () {
     final c = cases[2];
     var s = createGame(Settings.fromJson(c), [
-      for (var p = 0; p < 3; p++) PlayerSetup(colors[p].name, p, true, aiDepth: (c['aiDepths'] as List?)?[p] as int? ?? 2),
+      for (var p = 0; p < 3; p++)
+        PlayerSetup(
+          colors[p].name,
+          p,
+          true,
+          personality: Personality.values.byName((c['styles'] as List?)?[p] as String? ?? 'balanced'),
+          aiDepth: (c['aiDepths'] as List?)?[p] as int? ?? 2,
+        ),
     ]);
     for (var i = 0; i < 60; i++) {
       s = stepAi(s) ?? s;

@@ -67,7 +67,10 @@ Action? chooseAction(GameState s, int p) {
         final threshold = s.settings.chance == 'high' ? 0.2 : 0.5;
         return winOdds(s, att, def) >= threshold ? Action('attack', p) : Action('cancel', p);
       }
-      if (s.conquest.attacksLeft <= 0) return Action('done', p);
+      if (s.conquest.attacksLeft <= 0) {
+        // The independent Domination action survives a failed or final attack.
+        return _siege(s, p) ?? Action('done', p);
+      }
       return tryIt(_conquer(s, p, s.players[p].aiDepth)) ?? Action('done', p);
   }
   return null;
@@ -121,13 +124,22 @@ Action? _develop(GameState s, int p) {
   final stock = s.players[p].stock;
   final mine = territoriesOf(s, p);
   if (s.settings.domination) {
+    final style = s.players[p].personality;
     final built = mine.any((t) => s.territories[t].catapult);
-    if (!built && stock.total >= catapultCost) {
+    // Let cities pay for themselves before saving. A surplus can fund both.
+    final savingYear = switch (style) {
+      Personality.builder => 14,
+      Personality.rival => 8,
+      Personality.balanced => 10,
+    };
+    if (!built && stock.total >= catapultCost && (s.year >= savingYear || stock.total >= catapultCost + 4)) {
       final scores = _coverage(s, p);
       final best = mine.reduce((a, b) => scores[a] >= scores[b] ? a : b);
       return Action('buildCatapult', p, territory: best);
     }
-    if (built ? stock.total < shotCost + 4 : s.year >= 6) return null;
+    if (!built && s.year >= savingYear) return null;
+    // Builders keep investing. Other lords reserve a shot in the late game.
+    if (built && style != Personality.builder && s.year >= savingYear + 4 && stock.total < shotCost + 4) return null;
   }
   final items = affordable(s, p);
   if (items.contains('city')) {
@@ -320,7 +332,7 @@ Action? _conquer(GameState s, int p, int depth) {
   }
   core.plan();
   final risky = s.settings.chance == 'high' && s.conquest.attacksLeft == 2 && w[16] >= 0 && winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
-  if (w[16] < 0 || risky) {
+  if (w[16] < 0 || risky || (s.settings.domination && s.players[p].personality == Personality.rival)) {
     final shot = _siege(s, p);
     if (shot != null) return shot;
   }
@@ -486,7 +498,7 @@ GameState? stepAi(GameState s) => nextAi(s)?.after;
 }
 
 Action? _siege(GameState s, int p) {
-  // With no good attack, break a defense that blocks a follow-up.
+  // Score the effect on nearby contests, including possible follow-ups.
   var best = -1, bestScore = -1;
   String? piece;
   for (final id in catapultTargets(s, p).keys) {
@@ -508,6 +520,7 @@ Action? _siege(GameState s, int p) {
         final gain = winOdds(s, a, d - loss) - winOdds(s, a, d);
         score += loss + (gain * 100).round();
       }
+      if (s.players[p].personality == Personality.rival && hit == 'catapult') score += 150;
       if (score > bestScore) {
         best = id;
         bestScore = score;

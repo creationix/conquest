@@ -28,6 +28,11 @@ List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = 
       ),
     if (overview || settings.domination)
       (
+        'Computer styles · Domination',
+        'Choose a style for each computer in New game. Balanced grows cities and saves for later shots. Builder keeps investing in cities. Rival spends sooner and favors enemy catapults. Skill controls how far each lord looks ahead.',
+      ),
+    if (overview || settings.domination)
+      (
         'Catapults · Domination only',
         'Choose a land in Development and spend $catapultCost goods to place a catapult. Each land holds one. Fire once per lord per Conquest turn for $shotCost goods, keeping both attacks. The nearest catapult in range fires up to $catapultRange squares, even across water. Both lands can be behind the front line.',
       ),

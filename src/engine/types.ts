@@ -30,6 +30,7 @@ export interface Settings {
 }
 
 export interface PlayerSetup {
+  personality?: 'balanced' | 'builder' | 'rival';
   aiDepth?: 1 | 2 | 3;
   name: string;
   color: number;

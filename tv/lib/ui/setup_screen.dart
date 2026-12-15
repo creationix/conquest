@@ -171,9 +171,7 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   late Lobby lobby = widget.lobby;
   // Keep the seat when switched off so cycling through roles keeps its skill.
-  late final _seats = [
-    for (var i = 0; i < lobby.slots.length; i++) lobby.slots[i] ?? PlayerSetup(colors[i].name, i, false),
-  ];
+  late final _seats = [for (var i = 0; i < lobby.slots.length; i++) lobby.slots[i] ?? PlayerSetup(colors[i].name, i, false)];
   String _previewKey = '';
   GameState? _preview;
 
@@ -260,6 +258,27 @@ class _SetupScreenState extends State<SetupScreen> {
                   show: (depth) => skillNames[depth]!,
                   onChanged: (depth) => _change(() => _seats[i].aiDepth = depth),
                 ),
+                if (s.domination) ...[
+                  const SizedBox(height: 2),
+                  TvSpinner<Personality>(
+                    key: ValueKey('style-$i'),
+                    label: '${colors[i].name} style',
+                    dot: lordFill(i),
+                    values: Personality.values,
+                    value: _seats[i].personality,
+                    show: (v) => switch (v) {
+                      Personality.balanced => 'Balanced',
+                      Personality.builder => 'Builder',
+                      Personality.rival => 'Rival',
+                    },
+                    help: switch (_seats[i].personality) {
+                      Personality.balanced => 'Grows cities first, then saves for shots.',
+                      Personality.builder => 'Keeps building cities before spending on shots.',
+                      Personality.rival => 'Fires early and favors rival catapults.',
+                    },
+                    onChanged: (v) => _change(() => _seats[i].personality = v),
+                  ),
+                ],
               ],
               const SizedBox(height: 6),
             ],
@@ -300,7 +319,7 @@ class _SetupScreenState extends State<SetupScreen> {
               values: const [3, 4, 5, 6, 0],
               value: s.citiesToWin,
               show: (v) => v == 0 ? 'Domination' : '$v cities',
-              help: s.domination ? 'Last lord standing. No city limit.' : 'Reach the goal and lead at year’s end.',
+              help: s.domination ? 'Last lord standing. Pick a style for each computer above.' : 'Reach the goal and lead at year’s end.',
               onChanged: (v) => _change(() => s.citiesToWin = v),
             ),
             const SizedBox(height: 6),

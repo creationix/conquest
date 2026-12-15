@@ -253,12 +253,45 @@ void main() {
     expect(catapultTargets(s, 0), isEmpty);
   });
 
+  test('computer uses the independent action after regular moves are exhausted', () {
+    final s = line([0, 1]);
+    s.settings.citiesToWin = 0;
+    s.conquest.attacksLeft = 0;
+    s.players.first
+      ..stockpile = 0
+      ..stock = Stock(shotCost);
+    s.territories.first.catapult = true;
+    s.territories.last.city = true;
+    final shot = chooseAction(s, 0)!;
+    expect(shot.type, 'fireCatapult');
+    expect(chooseAction(apply(s, shot), 0)!.type, 'done');
+  });
+
+  test('Builder invests while Rival saves for a catapult at the same skill', () {
+    final s = line([0, 0, 1])
+      ..phase = 'development'
+      ..year = 8;
+    s.settings.citiesToWin = 0;
+    s.players.first
+      ..stockpile = 0
+      ..stock = Stock(catapultCost)
+      ..personality = Personality.builder;
+    expect(chooseAction(s, 0)!.item, 'city');
+    s.players.first.personality = Personality.rival;
+    expect(chooseAction(s, 0)!.type, 'buildCatapult');
+  });
+
   test('mixed skills survive the lobby, a game copy and a saved game', () {
-    final setup = Setup(Settings(), [PlayerSetup('Red', 0, true, aiDepth: 1), PlayerSetup('Blue', 1, true), PlayerSetup('Green', 2, true, aiDepth: 3)]);
+    final setup = Setup(Settings(), [
+      PlayerSetup('Red', 0, true, aiDepth: 1, personality: Personality.builder),
+      PlayerSetup('Blue', 1, true),
+      PlayerSetup('Green', 2, true, aiDepth: 3),
+    ]);
     expect(setup.players[1].toJson().containsKey('aiDepth'), isFalse);
     final lobby = Setup.fromJson(jsonDecode(jsonEncode(setup)) as Map<String, dynamic>);
     final game = createGame(lobby.settings, lobby.players).copy();
     final saved = GameState.fromJson(jsonDecode(jsonEncode(game)) as Map<String, dynamic>);
+    expect(saved.players.map((p) => p.personality), [Personality.builder, Personality.balanced, Personality.balanced]);
     expect(saved.players.map((p) => p.aiDepth), [1, 2, 3]);
   });
 

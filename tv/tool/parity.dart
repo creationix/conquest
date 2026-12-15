@@ -15,7 +15,16 @@ void main(List<String> args) {
   for (final c in cases.cast<Map<String, dynamic>>()) {
     final settings = Settings.fromJson(c);
     final n = c['players'] as int;
-    var s = createGame(settings, [for (var i = 0; i < n; i++) PlayerSetup(colors[i].name, i, true, aiDepth: (c['aiDepths'] as List?)?[i] as int? ?? 2)]);
+    var s = createGame(settings, [
+      for (var i = 0; i < n; i++)
+        PlayerSetup(
+          colors[i].name,
+          i,
+          true,
+          personality: Personality.values.byName((c['styles'] as List?)?[i] as String? ?? 'balanced'),
+          aiDepth: (c['aiDepths'] as List?)?[i] as int? ?? 2,
+        ),
+    ]);
     for (var steps = 0; s.phase != 'over' && steps < 4000; steps++) {
       final next = stepAi(s);
       if (next == null || identical(next, s)) break;
