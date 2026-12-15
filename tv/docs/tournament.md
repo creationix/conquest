@@ -27,7 +27,7 @@ Each block of 24 scenarios covers every combination of levels 1–4 and 2–7 pl
 
 - Domination tested all 27 combinations of three skills, three personalities and three policies. The seven finalists included all six trained Expert combinations and the highest scoring Strategic qualifier.
 - City races tested nine combinations. Personality only affects Domination. All six Strategic and Expert entries advanced.
-- Current uses the app AI. Full adds [learned board scoring](board-value.md) across phases. Refined uses the same logic except in high chance, where it applies learned rankings only to conquest through year eight.
+- Current uses the pre-tournament AI from 8612f82. Full adds [learned board scoring](board-value.md) across phases. Refined uses the same logic except in high chance, where it applies learned rankings only to conquest through year eight.
 
 The CSV reports actions per 100 active lord-years. An active lord-year includes at least one decision in a numbered year. Offers count proposals and accepted trades count positive replies by the responding side. Comebacks count individual winners who held at most half the leader's territory, with at least one land, at the first decision from year four onward. Completed game lengths exclude capped games. These measures describe CPU behavior, and human enjoyment still needs playtesting.
 

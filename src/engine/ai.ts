@@ -45,6 +45,12 @@ function threat(s: GameState, p: number, t: number): number {
 }
 
 export function chooseAction(s: GameState, p: number): Action | null {
+  const action = tacticalAction(s, p);
+  return action && s.players[p].aiDepth === 3 && s.settings.chance !== 'high'
+    ? refine(s, p, action) : action;
+}
+
+function tacticalAction(s: GameState, p: number): Action | null {
   if (!actors(s).includes(p)) return null;
   const tryIt = (a: Action | null) => (a && !tryApply(s, a).error ? a : null);
   if (s.placing.includes(p) || needsStockpile(s, p)) return { type: 'placeStockpile', player: p, territory: safest(s, p) };
@@ -177,7 +183,7 @@ function develop(s: GameState, p: number): Action | null {
       const danger = threat(s, p, t);
       v -= Math.max(0, danger + 2) * 0.6;
       // Expert prefers a defensible city over a short-lived production gain.
-      if (s.players[p].aiDepth === 3) v -= Math.max(-6, danger) + (danger >= 0 ? 7 : 0);
+      if (s.players[p].aiDepth !== 1) v -= Math.max(-6, danger) + (danger >= 0 ? 7 : 0);
       if (s.settings.chance === 'low') {
         for (const n of neighbors(s, t)) {
           if (s.territories[n].owner === p) continue;
@@ -205,7 +211,7 @@ function develop(s: GameState, p: number): Action | null {
       for (const t of mine) {
         if (!canPlace(s, p, 'weapon', t)) continue;
         let v = threat(s, p, t) + (s.territories[t].city ? 3 : 0) + (s.players[p].stockpile === t ? 4 : 0);
-        if (s.players[p].aiDepth === 3) {
+        if (s.players[p].aiDepth !== 1) {
           const d = defense(s, t);
           const a = d + threat(s, p, t);
           v += (winOdds(s, a, d) - winOdds(s, a, d + 3)) * (s.territories[t].city ? 24 : 10);
@@ -294,7 +300,7 @@ function triedThisPhase(s: GameState, p: number): Set<number> {
 // Run the same Encantis planner as the app so skill changes have one source.
 const core = new WebAssembly.Instance(new WebAssembly.Module(
   readFileSync(new URL('../../tv/web/core.wasm', import.meta.url)),
-)).exports as { memory: WebAssembly.Memory; buffer(): number; fleet(): void; plan(): void };
+)).exports as { memory: WebAssembly.Memory; buffer(): number; fleet(): void; plan(): void; assess(): void; value_plan(): void };
 const words = new Int32Array(core.memory.buffer, core.buffer(), 16384);
 
 function siege(s: GameState, p: number): Action | null {
@@ -336,7 +342,7 @@ function encodeBoard(s: GameState, p: number, naval: boolean) {
   w[10] = p;
   w[11] = Number(s.conquest.attacksLeft > 1);
   w[13] = s.settings.level;
-  w[23] = depth;
+  w[23] = depth === 1 ? 1 : 3;
   w[31] = map.seas.length;
   for (const q of s.players) w[2 + q.id] = !q.alive ? 0 : q.ai ? 2 : 1;
   const tried = naval ? null : triedThisPhase(s, p);
@@ -361,7 +367,12 @@ function encodeBoard(s: GameState, p: number, naval: boolean) {
 function conquer(s: GameState, p: number): Action | null {
   encodeBoard(s, p, false);
   const w = words;
-  core.plan();
+  const high = s.settings.chance === 'high';
+  if (s.players[p].aiDepth === 3 && (!high || s.year <= 8)) {
+    prepare(s);
+    w.set([high ? 10 : 32, 1, 1], 16256);
+    core.value_plan();
+  } else core.plan();
   const risky = s.settings.chance === 'high' && s.conquest.attacksLeft === 2 && w[16] >= 0 &&
     winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
   if (w[16] < 0 || risky || (s.settings.citiesToWin === 0 && s.players[p].personality === 'rival')) {
@@ -466,6 +477,110 @@ function proposeTrade(s: GameState, p: number): Action | null {
         }
       }
     }
+  }
+  return best;
+}
+
+// Reference for board_policy.dart. The tournament JSON stores features in ABI order.
+const models = JSON.parse(readFileSync(new URL('../../tv/tool/board_weights.json', import.meta.url), 'utf8')) as Record<string, Record<string, number>>;
+const row = (t: number) => 32 + 12 * t;
+function prepare(s: GameState) {
+  const sites = ['gold', 'iron', 'coal', 'timber', 'horses'];
+  s.territories.forEach((t, i) => {
+    words[16000 + i] = sites.indexOf(t.site ?? '') + 1 + (t.catapult ? 8 : 0);
+  });
+  words.set(Object.values(models[s.settings.citiesToWin === 0 ? 'domination' : 'cities']).map(v => Math.round(v * 100000)), 16240);
+}
+
+function assess() {
+  core.assess();
+  return words[16];
+}
+
+function position(s: GameState, p: number) {
+  encodeBoard(s, p, false);
+  prepare(s);
+  return assess();
+}
+
+function change(i: number, delta: number) {
+  words[i] += delta;
+  const score = assess();
+  words[i] -= delta;
+  return score;
+}
+
+function unlock(s: GameState, p: number, give: Stock, get: Stock) {
+  const stock = s.players[p].stock, after = {...stock};
+  for (const g of GOODS) after[g] += get[g] - give[g];
+  let best = 0;
+  for (const item of ['city', 'weapon', 'boat'] as const) {
+    const costs = recipes(s.settings.level, item);
+    if (costs.some(r => canPay(stock, r.cost)) || !costs.some(r => canPay(after, r.cost))) continue;
+    const base = position(s, p);
+    const offset = item === 'city' ? 6 : item === 'weapon' ? 5 : 7;
+    for (const t of territoriesOf(s, p)) {
+      if (canPlace(s, p, item, t)) best = Math.max(best, change(row(t) + offset, 1) - base);
+    }
+  }
+  return best;
+}
+
+function decline(s: GameState, p: number, q: number, give: Stock, get: Stock) {
+  if (!s.players[q].ai) return false;
+  const ours = position(s, p);
+  words[10] = q;
+  return assess() >= ours && unlock(s, q, get, give) > unlock(s, p, give, get) + 15000;
+}
+
+function refine(s: GameState, p: number, a: Action): Action {
+  let best = a, high = -Infinity;
+  if (a.type === 'build' && a.item !== 'boat') {
+    position(s, p);
+    for (const t of territoriesOf(s, p)) {
+      if (!canPlace(s, p, a.item, t)) continue;
+      const score = change(row(t) + (a.item === 'city' ? 6 : 5), 1) + (a.territory === t ? 10000 : 0);
+      if (score > high) {
+        high = score;
+        best = {...a, territory: t};
+      }
+    }
+  } else if (a.type === 'done' && s.phase === 'shipment' && s.settings.level >= 4) {
+    high = position(s, p) + 7000;
+    for (const from of territoriesOf(s, p)) {
+      for (const to of neighbors(s, from)) {
+        if (s.territories[to].owner !== p) continue;
+        for (const field of [4, 5]) {
+          const src = row(from) + field, dst = row(to) + field;
+          if (!words[src] || words[dst]) continue;
+          words[src] = 0;
+          const score = change(dst, 1);
+          words[src] = 1;
+          if (score > high) {
+            high = score;
+            best = {type: 'ship', player: p, move: {kind: field === 4 ? 'horse' : 'weapon', from, to}};
+          }
+        }
+      }
+    }
+  } else if (a.type === 'fireCatapult') {
+    position(s, p);
+    for (const target of catapultTargets(s, p).keys()) {
+      for (const item of shotOptions(s.territories[target])) {
+        const i = item === 'catapult' ? 16000 + target : row(target) + {horse: 4, weapon: 5, city: 6, boat: 7}[item];
+        const score = change(i, item === 'catapult' ? -8 : -1) + (target === a.target && item === a.item ? 14000 : 0);
+        if (score > high) {
+          high = score;
+          best = {type: 'fireCatapult', player: p, target, item};
+        }
+      }
+    }
+  } else if (a.type === 'offer') {
+    const to = Array.isArray(a.to) ? a.to : [a.to];
+    if (to.length === 1 && decline(s, p, to[0], a.give, a.get)) return {type: 'ready', player: p, ready: true};
+  } else if (a.type === 'respond' && a.accept) {
+    const o = s.trade.offers.find(o => o.id === a.offer)!;
+    if (decline(s, p, o.from, o.get, o.give)) return {...a, accept: false};
   }
   return best;
 }

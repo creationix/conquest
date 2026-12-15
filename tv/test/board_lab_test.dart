@@ -15,6 +15,28 @@ void main() {
   final models = jsonDecode(File('tool/board_weights.json').readAsStringSync());
   final policy = lab.ValuePolicy(models['domination'], 32, 'dsctfra');
 
+  test('playable skills match their tournament opponents on every decision', () {
+    for (final dom in [true, false]) {
+      final refined = ValuePolicy(models[dom ? 'domination' : 'cities'], 32, 'dsctfrah');
+      for (final depth in [1, 2, 3]) {
+        final c = arena.Scenario.at('skills-check', 22);
+        c.settings.chance = 'medium';
+        if (dom) c.settings.citiesToWin = 0;
+        arena.play(
+          c,
+          (s, p) {
+            final expected = depth == 3 ? refined.choose(s, p) : classicAction(s, p, depth: depth == 2 ? 3 : 1);
+            final actual = chooseAction(s, p);
+            expect(actual?.toJson(), expected?.toJson());
+            return actual;
+          },
+          depth: depth,
+          years: 12,
+        );
+      }
+    }
+  });
+
   test('Encantis uses the same feature order and weights for fitting and search', () {
     final s = line([0, 0, 1, 1]);
     s.territories.first.city = true;
@@ -70,7 +92,7 @@ void main() {
     arena.play(c, (s, p) {
       final move = guarded.choose(s, p);
       if (s.year > 8) {
-        expect(move?.toJson(), chooseAction(s, p)?.toJson());
+        expect(move?.toJson(), classicAction(s, p)?.toJson());
         checked++;
       }
       return move;
@@ -82,15 +104,15 @@ void main() {
     final s = line([0, 0, 0, 1, 1]);
     s.territories[2].weapon = true;
     final state = jsonEncode(s.toJson());
-    final ordinary = chooseAction(s, 0)!.toJson();
+    final ordinary = classicAction(s, 0)!.toJson();
     final move = policy.choose(s, 0)!.toJson();
     expect(jsonEncode(s.toJson()), state);
-    expect(chooseAction(s, 0)!.toJson(), ordinary);
+    expect(classicAction(s, 0)!.toJson(), ordinary);
     expect(policy.choose(s, 0)!.toJson(), move);
     final c = arena.Scenario.at('lab-regression', 18);
     c.settings.citiesToWin = 0;
-    final baseline = arena.play(c, chooseAction, years: 5);
-    arena.play(c, policy.choose, reference: chooseAction, years: 5);
+    final baseline = arena.play(c, classicAction, years: 5);
+    arena.play(c, policy.choose, reference: classicAction, years: 5);
     expect(arena.play(c, lab.ValuePolicy(models['domination'], 0, 'x').choose, years: 5), baseline);
   });
 }

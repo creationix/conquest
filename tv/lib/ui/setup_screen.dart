@@ -171,7 +171,7 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   late Lobby lobby = widget.lobby;
   // Keep the seat when switched off so cycling through roles keeps its skill.
-  late final _seats = [for (var i = 0; i < lobby.slots.length; i++) lobby.slots[i] ?? PlayerSetup(colors[i].name, i, false)];
+  late final _seats = [for (var i = 0; i < lobby.slots.length; i++) lobby.slots[i] ?? PlayerSetup(colors[i].name, i, false, personality: Personality.builder)];
   String _previewKey = '';
   GameState? _preview;
 

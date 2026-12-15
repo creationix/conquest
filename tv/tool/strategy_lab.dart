@@ -181,7 +181,7 @@ double preview(GameState s, int p, Pick pick, List<double> weights) {
 }
 
 arena.Policy draft(List<double> weights, {bool lookAhead = false}) => (s, p) {
-  if (s.phase != 'select') return chooseAction(s, p);
+  if (s.phase != 'select') return classicAction(s, p);
   if (!actors(s).contains(p)) return null;
   final picks = rank(s, p, weights, lookAhead || weights.length == allNames.length ? 3 : 1);
   var best = picks.first;
@@ -261,7 +261,7 @@ Future<void> train(int rounds, int cases, int jobs, {List<double>? resume, int o
 // The saver skips discretionary gold purchases when a city is still
 // available. Everybody else uses the same policy after the draft.
 Action? saver(GameState s, int p) {
-  final move = chooseAction(s, p);
+  final move = classicAction(s, p);
   if (move != null && move.type == 'build' && move.pay == 'gold' && move.item != 'city' && territoriesOf(s, p).any((t) => canPlace(s, p, 'city', t))) {
     return Action('done', p);
   }
@@ -288,7 +288,7 @@ const resetGroups = {
 Map<String, arena.Policy> strategies(List<double> model) {
   arena.Policy variant(Map<String, double> changes) => draft([for (var i = 0; i < initial.length; i++) changes[features[i]] ?? initial[i]]);
   return {
-    'current': chooseAction,
+    'current': classicAction,
     'saver': saver,
     'initial': draft(initial),
     'compact': variant({'friendly': 3.5, 'cluster': 2, 'opposed': -1.5, 'blocked': -1}),

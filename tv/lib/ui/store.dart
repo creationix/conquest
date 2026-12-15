@@ -28,7 +28,8 @@ class Lobby {
   List<PlayerSetup> get players => [for (final p in slots) ?p];
 
   static Lobby fresh() => Lobby(defaultSettings(), [
-    for (var i = 0; i < colors.length; i++) i == 0 ? PlayerSetup('Red', 0, false) : (i < 3 ? PlayerSetup(colors[i].name, i, true) : null),
+    for (var i = 0; i < colors.length; i++)
+      i == 0 ? PlayerSetup('Red', 0, false) : (i < 3 ? PlayerSetup(colors[i].name, i, true, personality: Personality.builder) : null),
   ]);
 
   Map<String, Object?> toJson() => {

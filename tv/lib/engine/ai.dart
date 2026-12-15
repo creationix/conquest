@@ -8,6 +8,8 @@ import 'rng.dart';
 import 'rules.dart';
 import 'types.dart';
 
+part 'board_policy.dart';
+
 const _siteValue = {'gold': 3.2, 'iron': 2.0, 'coal': 2.0, 'timber': 1.6, 'horses': 2.2};
 
 double _valueOf(GameState s, int t) {
@@ -27,7 +29,15 @@ int _threat(GameState s, int p, int t) {
   return worst - defense(s, t);
 }
 
-Action? chooseAction(GameState s, int p, {void Function()? planner}) {
+Action? chooseAction(GameState s, int p) {
+  final depth = s.players[p].aiDepth;
+  if (depth == 3) return (s.settings.domination ? _dominationPolicy : _citiesPolicy).choose(s, p);
+  return classicAction(s, p, depth: depth == 2 ? 3 : 1);
+}
+
+// Keep the training and comparison tools on the original depth mapping.
+Action? classicAction(GameState s, int p, {void Function()? planner, int? depth}) {
+  depth ??= s.players[p].aiDepth;
   if (!actors(s).contains(p)) return null;
   Action? tryIt(Action? a) => a != null && tryApply(s, a).error == null ? a : null;
   if (s.placing.contains(p) || needsStockpile(s, p)) return Action('placeStockpile', p, territory: _safest(s, p));
@@ -37,7 +47,7 @@ Action? chooseAction(GameState s, int p, {void Function()? planner}) {
     case 'production':
       return Action('placeStockpile', p, territory: _safest(s, p));
     case 'development':
-      return tryIt(_develop(s, p)) ?? Action('done', p);
+      return tryIt(_develop(s, p, depth)) ?? Action('done', p);
     case 'trade':
       final offer = s.trade.offers.where((o) => o.to == p).firstOrNull;
       if (offer != null) {
@@ -71,7 +81,7 @@ Action? chooseAction(GameState s, int p, {void Function()? planner}) {
         // The independent Domination action survives a failed or final attack.
         return _siege(s, p) ?? Action('done', p);
       }
-      return tryIt(_conquer(s, p, planner)) ?? Action('done', p);
+      return tryIt(_conquer(s, p, planner, depth)) ?? Action('done', p);
   }
   return null;
 }
@@ -139,7 +149,7 @@ Action? _fleet(GameState s, int p, _Fleet mode) {
   return Action('build', p, item: 'boat', territory: w[16], sea: w[22], pay: mode == _Fleet.gold ? 'gold' : 'goods');
 }
 
-Action? _develop(GameState s, int p) {
+Action? _develop(GameState s, int p, int depth) {
   final stock = s.players[p].stock;
   final mine = territoriesOf(s, p);
   // Preserve the last city purchase and avoid gambling scarce gold.
@@ -186,7 +196,7 @@ Action? _develop(GameState s, int p) {
       final danger = _threat(s, p, t);
       v -= math.max(0, danger + 2) * 0.6;
       // Expert prefers a defensible city over a short-lived production gain.
-      if (s.players[p].aiDepth == 3) v -= math.max(-6, danger) + (danger >= 0 ? 7 : 0);
+      if (depth == 3) v -= math.max(-6, danger) + (danger >= 0 ? 7 : 0);
 
       if (s.settings.chance == 'low') {
         for (final n in neighbors(s, t)) {
@@ -216,7 +226,7 @@ Action? _develop(GameState s, int p) {
       for (final t in mine) {
         if (!canPlace(s, p, 'weapon', t)) continue;
         var v = (_threat(s, p, t) + (s.territories[t].city ? 3 : 0) + (s.players[p].stockpile == t ? 4 : 0)).toDouble();
-        if (s.players[p].aiDepth == 3) {
+        if (depth == 3) {
           final d = defense(s, t);
           final a = d + _threat(s, p, t);
           v += (winOdds(s, a, d) - winOdds(s, a, d + 3)) * (s.territories[t].city ? 24 : 10);
@@ -360,9 +370,10 @@ void encodeBoard(GameState s, int p, {required bool naval}) {
   }
 }
 
-Action? _conquer(GameState s, int p, void Function()? planner) {
+Action? _conquer(GameState s, int p, void Function()? planner, int depth) {
   encodeBoard(s, p, naval: false);
   final w = core.words;
+  w[23] = depth;
   if (planner == null) {
     core.plan();
   } else {

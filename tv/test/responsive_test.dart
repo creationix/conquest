@@ -89,8 +89,8 @@ void main() {
     }
     expect(find.text('Domination'), findsOneWidget);
     expect(Store.loadLobby().settings.domination, isTrue);
-    await step('style-1', '›');
-    await step('style-2', '‹');
+    expect(find.text('Builder'), findsNWidgets(2));
+    await step('style-2', '›');
     expect(find.text('Builder'), findsOneWidget);
     expect(find.text('Rival'), findsOneWidget);
     final styles = [Personality.balanced, Personality.builder, Personality.rival];

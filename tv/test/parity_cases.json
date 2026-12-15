@@ -1,4 +1,6 @@
 [
+ {"level":4,"chance":"medium","citiesToWin":0,"abundance":"high","selection":"deal","map":{"kind":"random","size":"medium","water":"high"},"seed":"TRAINED","players":4,"aiDepths":[3,2,3,1],"styles":["builder","balanced","rival","builder"]},
+ {"level":4,"chance":"low","citiesToWin":5,"abundance":"medium","selection":"pick","map":{"kind":"classic","size":"medium","water":"medium"},"seed":"MODEL2","players":5,"aiDepths":[3,3,1,2,3]},
  {"level":4,"chance":"high","citiesToWin":4,"abundance":"medium","selection":"deal","map":{"kind":"random","size":"medium","water":"medium"},"seed":"MIXED1","players":6,"aiDepths":[1,2,3,3,2,1]},
  {"level":1,"chance":"low","citiesToWin":3,"abundance":"medium","selection":"pick","map":{"kind":"random","size":"small","water":"medium"},"seed":"ALPHA1","players":3},
  {"level":2,"chance":"medium","citiesToWin":3,"abundance":"medium","selection":"pick","map":{"kind":"random","size":"medium","water":"medium"},"seed":"BRAVO2","players":4},

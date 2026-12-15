@@ -6,7 +6,6 @@ import 'dart:isolate';
 import 'package:conquest_tv/engine/ai.dart';
 import 'package:conquest_tv/engine/types.dart';
 
-import 'board_lab.dart' show ValuePolicy;
 import 'campaigns.dart' as arena;
 
 class Entry {
@@ -22,7 +21,7 @@ List<Entry> field(bool dom, Map<String, dynamic> weights) => [
   for (final depth in [1, 2, 3])
     for (final style in dom ? Personality.values : [Personality.balanced])
       for (final v in ['current', 'full', 'refined'])
-        Entry(depth, style, v, v == 'current' ? chooseAction : ValuePolicy(weights, 32, v == 'full' ? 'dsctfra' : 'dsctfrah').choose),
+        Entry(depth, style, v, v == 'current' ? classicAction : ValuePolicy(weights, 32, v == 'full' ? 'dsctfra' : 'dsctfrah').choose),
 ];
 
 Map<String, Object?> game(arena.Scenario c, Entry a, Entry b, bool swap) {

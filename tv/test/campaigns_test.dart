@@ -371,7 +371,7 @@ void main() {
     expect(chooseAction(next, 0)!.target, 2);
   });
 
-  test('two affordable cities can open a contested frontier', () {
+  test('Casual opens a contested frontier while deeper planners protect both new cities', () {
     final s = line([0, 0, 1, 0, 0])..phase = 'development';
     s.players[0]
       ..stock = Stock(8)
@@ -380,6 +380,13 @@ void main() {
     s.territories[2]
       ..city = true
       ..weapon = true;
+    for (final depth in [2, 3]) {
+      s.players[0].aiDepth = depth;
+      final home = apply(s, chooseAction(s, 0)!);
+      final safe = apply(home, chooseAction(home, 0)!);
+      expect(safe.territories[0].city && safe.territories[4].city, isTrue);
+    }
+    s.players[0].aiDepth = 1;
     final first = apply(s, chooseAction(s, 0)!);
     final second = apply(first, chooseAction(first, 0)!);
     expect(second.territories[1].city && second.territories[3].city, isTrue);
@@ -453,6 +460,9 @@ void main() {
     s.territories[1].site = 'gold';
     s.territories[2].site = 'horses';
     s.territories[4].site = 'timber';
+    // Strategic prefers the sheltered site. Expert sees the extra income.
+    expect(chooseAction(s, 0)!.territory, 1);
+    s.players[0].aiDepth = 3;
     final move = chooseAction(s, 0)!;
     expect(move.item, 'city');
     expect(isDoubled(s, 4), false);

@@ -6,9 +6,9 @@
 - `polish` improves a draft by swapping territories and scoring resource distribution and connected regions.
 - `fleet` compares the best available sea routes before and after a purchase or shipment. It also scores spare timber purchases and deliveries to friendly coasts.
 - `plan` ranks attack routes, projects a successful capture on a scratch board, checks neighboring follow-ups and discounts exposed gains. It uses no random draws.
-- The offline [board evaluation experiment](../tv/docs/board-value.md) uses `describe` to extract features, `assess` to compare a lord with its strongest rival and `value_plan` to score projected positions. Ordinary `plan` resets the influence to zero on every call, including when sharing a worker with experimental players.
+- The [Expert board evaluator](../tv/docs/board-value.md) uses `describe` to extract features, `assess` to compare a lord with its strongest rival and `value_plan` to score projected positions. Ordinary `plan` resets the influence to zero on every call, including when sharing a worker with experimental players.
 
-The experiment reserves scratch words 16000–16127 for site codes plus a catapult bit (8), 16128–16239 for seven rows of 16 features and 16240–16255 for coefficients scaled by 100,000. Words 16256–16258 set influence, follow-up and failure scoring. The output from `assess` is in word 16. All offsets are relative to `buffer()`.
+The evaluator reserves scratch words 16000–16127 for site codes plus a catapult bit (8), 16128–16239 for seven rows of 16 features and 16240–16255 for coefficients scaled by 100,000. Words 16256–16258 set influence, follow-up and failure scoring. The output from `assess` is in word 16. All offsets are relative to `buffer()`.
 
 Dart runs the turns, validates moves, manages saves and handles the rest of the computer player's decisions. Each isolate has its own instance. The native build hook links generated C with explicit bounds checks. On web, Flutter starts after the same module loads as WebAssembly.
 
@@ -19,10 +19,10 @@ Each computer lord has an `aiDepth` independent of the campaign rules. Old saves
 | Value | Skill | Search |
 | --- | --- | --- |
 | 1 | Casual | Judge the immediate capture without predicting alliances. Pass below 45% odds. |
-| 2 | Strategic | Estimate alliance support and compare nearby follow-ups when another attack remains. |
-| 3 | Expert | Predict computer votes, project the capture and adjacent follow-ups, and estimate the strongest direct reply across the lord’s holdings. |
+| 2 | Strategic | Predict votes, check follow-ups and estimate rival replies using the former Expert planner. |
+| 3 | Expert | Add learned board scoring to Strategic tactics. In high chance, limit scoring to conquest through year eight. |
 
-Expert scores exposure before and after moves. It approximates a second capture by changing ownership alone. It does not simulate entire turns or sample dice. Development also considers city safety and how much a defensive investment changes the odds.
+Both higher skills use tactical depth 3 in the core. The Expert player also calls value_plan with weights for the active victory goal. The tactical planner scores exposure before and after moves. It approximates a second capture by changing ownership alone. It does not simulate entire turns or sample dice. Development also considers city safety and how much a defensive investment changes the odds.
 
 ## Building
 

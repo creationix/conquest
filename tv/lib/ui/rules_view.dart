@@ -48,7 +48,7 @@ List<_Lesson> _lessons(Settings? settings, int level, int lords, bool keys) {
         if (browsing)
           (
             'Computer opponents',
-            'Choose Casual, Strategic or Expert separately for each computer lord. Skill changes how far they plan ahead. The game level sets the rules for everyone.',
+            'Casual looks one move ahead. Strategic anticipates replies. Expert also uses a trained model to compare future boards. Choose each lord’s skill separately.',
           ),
       ],
     ),

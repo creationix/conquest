@@ -1,6 +1,8 @@
 # Teaching the AI to evaluate a board
 
-This experiment runs in the [campaign harness](campaigns.md). Both sides use the current opening, including the same land selection logic. The [draft experiment](draft-training.md) stays off. There is no change to the default computer players, saves or setup screen.
+This experiment runs in the [campaign harness](campaigns.md). Both sides use the current opening, including the same land selection logic. The [draft experiment](draft-training.md) stays off. The playable Expert now uses the refined policy below. Strategic uses the former Expert tactics and Casual is unchanged. New computer seats start with Builder in Domination. Saved lobbies and games retain their existing skill and personality settings.
+
+Here and in the lab CLI, “current” refers to the original tournament baseline. Training and reproduction use classicAction. The ordinary campaign harness uses the playable lineup.
 
 ## How the model learns
 
@@ -93,4 +95,4 @@ The number after the weights path scales the model contribution to conquest rank
 | a | Reduce influence to 10 in high chance |
 | h | Restrict high chance to conquest through year eight |
 
-The default opponent is the app AI. Use `--vs-short` to remove f and r from the opponent only. Use `--self` to play a single campaign per scenario with identical policies in all seats. Other options follow [campaigns](campaigns.md).
+The default opponent is the original tournament baseline. Use `--vs-short` to remove f and r from the opponent only. Use `--self` to play a single campaign per scenario with identical policies in all seats. Other options follow [campaigns](campaigns.md).
