@@ -12,7 +12,7 @@ import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
 import 'package:conquest_tv/main.dart';
 import 'package:conquest_tv/ui/game_screen.dart';
-import 'package:conquest_tv/ui/map_view.dart' show harvestSteps, harvestStepMs;
+import 'package:conquest_tv/ui/map_view.dart' show MapView, harvestSteps, harvestStepMs;
 import 'package:conquest_tv/ui/session.dart';
 import 'package:conquest_tv/ui/store.dart';
 import 'package:conquest_tv/ui/widgets.dart';
@@ -203,17 +203,19 @@ void main() {
     final session = Session(_screenPosition(settings, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0));
     await tester.pumpWidget(gameApp(session));
     await settle(tester, 600);
-    // Down to the second button.
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    final buttons = tester.widgetList<TvButton>(find.byType(TvButton)).map((b) => b.label).toList();
+    expect(buttons.last, 'Done building');
+    expect(buttons.first, isIn(['City', 'Weapon']));
+    await key(tester, LogicalKeyboardKey.arrowDown, buttons.length - 1);
     await settle(tester);
     bool lit(String label) => tester.widget<FocusFrame>(find.descendant(of: find.widgetWithText(TvButton, label), matching: find.byType(FocusFrame))).focused;
     expect(lit('Done building'), isTrue);
-    expect(lit('Build something'), isFalse);
+    expect(lit(buttons.first), isFalse);
     // The focused button goes away (as when the panel changes under it):
     // focus comes back to one button instead of to nothing.
     FocusManager.instance.primaryFocus!.unfocus();
     await settle(tester);
-    expect(lit('Build something'), isTrue);
+    expect(lit(buttons.first), isTrue);
     expect(lit('Done building'), isFalse);
     session.close();
     await tester.pumpWidget(const SizedBox());
@@ -235,30 +237,27 @@ void main() {
     await tester.pumpWidget(gameApp(session));
     await settle(tester, 600);
     await shot('7-develop');
-    // Build something: the crosshair, then OK on a lit land for its options.
+    final item = affordable(dev, 0).first;
+    final label = item == 'city' ? 'City' : 'Weapon';
+    expect(find.widgetWithText(TvButton, label), findsOneWidget);
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
-    expect(find.text('Where to build?'), findsOneWidget);
-    // What you have and what things cost stay in view while choosing.
+    expect(find.text('Place a $item'), findsOneWidget);
     expect(find.byType(StockView), findsOneWidget);
-    expect(find.textContaining('City: '), findsOneWidget);
-    final canGo = find.textContaining('can go here');
-    for (var i = 0; i < 40 && canGo.evaluate().isEmpty; i++) {
-      await key(tester, i % 8 < 4 ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowDown);
-      await settle(tester, 50);
-    }
-    expect(canGo, findsWidgets);
+    final map = tester.widget<MapView>(find.byType(MapView));
+    expect(map.highlight.selectable, territoriesOf(dev, 0).where((t) => canPlace(dev, 0, item, t)).toSet());
+    expect(map.highlight.selectable, contains(map.cursor));
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
-    expect(find.textContaining('Build in '), findsOneWidget);
+    expect(find.text('Build a $item'), findsOneWidget);
     await shot('7b-develop-options');
-    // Back: to the crosshair, then to the menu.
     await key(tester, LogicalKeyboardKey.escape);
     await settle(tester);
-    expect(find.text('Where to build?'), findsOneWidget);
+    expect(find.text('Place a $item'), findsOneWidget);
     await key(tester, LogicalKeyboardKey.escape);
     await settle(tester);
-    expect(find.text('Build something'), findsOneWidget);
+    expect(find.widgetWithText(TvButton, label), findsOneWidget);
+    expect(session.state.version, dev.version);
     session.close();
 
     final trade = _screenPosition(settings, 4, (s) => s.year >= 2 && s.phase == 'trade');

@@ -54,12 +54,26 @@ class _Panel {
   /// keep the cursor where it is (a tap on the land a force comes from
   /// chooses that force). Pointing anywhere else starts over.
   final bool Function(int t)? onPoint;
-  _Panel(this.children, {this.hl = const Highlight(), this.onPick, this.focus = _Focus.map, this.start, this.onPoint, this.choosing = false});
+  _Panel(
+    this.children, {
+    this.hl = const Highlight(),
+    this.onPick,
+    this.focus = _Focus.map,
+    this.start,
+    this.onPoint,
+    this.choosing = false,
+    this.pickOnTap = false,
+  });
 
   /// Choosing a land: pointing previews (the cursor, a mouse's hover, a first
   /// tap) and choosing acts (OK, a click, a second tap).
   final bool choosing;
+
+  /// A single tap opens options without committing an action.
+  final bool pickOnTap;
 }
+
+typedef _Purchase = ({String key, String label, String sub, String icon, Action action, List<int> marked, int? sea});
 
 class _ForceOption {
   final Force? force;
@@ -147,7 +161,10 @@ class _GameScreenState extends State<GameScreen> {
   /// Where a shipped piece goes, once chosen, while choosing what it carries.
   int? _shipTo;
 
-  /// Building: the land chosen to build on.
+  /// Either choice can come first. A null item with a land means the
+  /// player tapped the map directly and wants all purchases for that land.
+  String? _buildItem;
+  String? _returnToItem;
   int? _buildAt;
 
   /// A land chosen on the map, waiting for "yes, do it" in the panel.
@@ -591,6 +608,8 @@ class _GameScreenState extends State<GameScreen> {
     _shipKind = null;
     _shipFrom = null;
     _shipTo = null;
+    _buildItem = null;
+    _returnToItem = null;
     _buildAt = null;
     _picked = null;
     _carryHorse = false;
@@ -720,7 +739,7 @@ class _GameScreenState extends State<GameScreen> {
       _acting()?.role == 'main' &&
       ((s.phase == 'conquest' && s.conquest.plan == null && _mode == 'menu' && _aim == null) ||
           (s.phase == 'shipment' && _shipKind == null) ||
-          (s.phase == 'development' && _mode == 'menu' && _buildAt == null));
+          (s.phase == 'development' && _buildItem == null && _buildAt == null));
 
   /// Back in shipment: one step at a time, to the menu.
   bool _shipBack() {
@@ -737,15 +756,17 @@ class _GameScreenState extends State<GameScreen> {
     return true;
   }
 
-  /// Back in building: from what to build to the map, from the map to the menu.
+  /// Retrace the path used to reach the purchase options.
   bool _buildBack() {
     if (s.phase != 'development' || _acting()?.role != 'main') return false;
     if (_buildAt != null) {
       _buildAt = null;
+      _preview = null;
       return true;
     }
-    if (_mode != 'menu') {
-      _mode = 'menu';
+    if (_buildItem != null) {
+      _returnToItem = _buildItem;
+      _buildItem = null;
       return true;
     }
     return false;
@@ -797,7 +818,7 @@ class _GameScreenState extends State<GameScreen> {
       final plan = s.conquest.plan;
       _mapFocus.canRequestFocus = panel.focus == _Focus.map;
       _scheduleFocus(
-        '$_uiKey:${panel.focus}:$_shipKind:$_shipFrom:$_shipTo:$_buildAt:$_picked:$_mode:$_bring:$_bringFrom:$_force:$_aim:${plan?.target}:${plan?.allies.where((a) => a.side == null).length}',
+        '$_uiKey:${panel.focus}:$_shipKind:$_shipFrom:$_shipTo:$_buildItem:$_buildAt:$_picked:$_mode:$_bring:$_bringFrom:$_force:$_aim:${plan?.target}:${plan?.allies.where((a) => a.side == null).length}',
         panel.focus,
         panel.hl.selectable,
         panel.start,
@@ -887,6 +908,7 @@ class _GameScreenState extends State<GameScreen> {
                   cursor: _cursor,
                   focusNode: _mapFocus,
                   hoverPoints: panel.choosing,
+                  pickOnTap: panel.pickOnTap,
                   onCursor: (t) {
                     if (InputMode.keyboard.value) Sound.tick();
                     if (panel.onPoint?.call(t) ?? false) return;
@@ -1673,84 +1695,78 @@ class _GameScreenState extends State<GameScreen> {
     ];
   }
 
-  /// Goods a lord's lands yield in a year (horses aside).
-  int _yield(GameState st, int seat) {
-    var n = 0;
-    for (var t = 0; t < st.territories.length; t++) {
-      final ts = st.territories[t];
-      if (ts.owner == seat && ts.site != null && ts.site != 'horses') n += isDoubled(st, t) ? 2 : 1;
-    }
-    return n;
-  }
-
   _Panel _renderDevelop(int seat) {
     final p = _player(seat);
     final level = s.settings.level;
+    final mine = territoriesOf(s, seat);
+    final catalog = ['city', 'weapon', if (level >= 3) 'boat', if (s.settings.domination) 'catapult'];
+    String name(String it) => it == 'catapult' ? 'Catapult' : _itemLabel[it]!;
+    String price(String it, {bool payableOnly = false}) {
+      if (it == 'catapult') return '$catapultCost goods · $shotCost per shot';
+      return recipes(level, it).where((r) => !payableOnly || canPay(p.stock, r.cost)).map((r) => costText(r.cost)).join(' or ');
+    }
+
     final can = affordable(s, seat);
-    final siege = s.settings.domination;
-    bool canBuildAt(int t) => siege && canPlace(s, seat, 'catapult', t) && p.stock.total >= catapultCost;
+    if (p.stock.total >= catapultCost && mine.any((t) => canPlace(s, seat, 'catapult', t))) can.add('catapult');
+    final item = _buildItem;
+    final preferred = can.contains(_returnToItem) ? _returnToItem : can.firstOrNull;
+    final choices = item == null ? can : [item];
     final places = {
-      for (final t in territoriesOf(s, seat))
-        if (canBuildAt(t) || can.any((it) => canPlace(s, seat, it, t))) t,
+      for (final t in mine)
+        if (choices.any((it) => canPlace(s, seat, it, t))) t,
     };
-    void done() => _act(Action('done', seat));
-    void toMenu() => setState(() => _buildBack());
+    void back() => setState(() => _buildBack());
+    void chooseLand(int t) {
+      if (!places.contains(t)) return;
+      setState(() {
+        _cursor = t;
+        _buildAt = t;
+        _preview = null;
+      });
+    }
 
-    // What you have and what each thing costs, lit when you can afford it:
-    // shown on every step of building, whatever land is (or isn't) chosen.
-    final budget = <Widget>[
-      _stockLine(seat),
-      for (final it in level >= 3 ? ['city', 'weapon', 'boat'] : ['city', 'weapon'])
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Row(
-            children: [
-              GameIcon(it, size: 16, color: can.contains(it) ? accent : muted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${_itemLabel[it]}: ${recipes(level, it).map((r) => costText(r.cost)).join('  or  ')}',
-                  style: can.contains(it) ? tSmall.copyWith(color: textColor) : tSmall,
-                ),
-              ),
-            ],
-          ),
-        ),
-      if (siege)
-        Row(
-          children: [
-            GameIcon('catapult', size: 16, color: p.stock.total >= catapultCost ? accent : muted),
-            const SizedBox(width: 6),
-            Expanded(child: Text('Catapult: $catapultCost goods · $shotCost per shot', style: tSmall)),
-          ],
-        ),
-      _gap(6),
-    ];
+    // Preview only the affected lands. Moving the cursor doesn't need a
+    // copy of the entire game or a new production calculation for every lord.
+    ({String effect, List<int> marked}) impact(String it, int t) {
+      if (it == 'city') {
+        final sites = [
+          for (final n in [t, ...neighbors(s, t)])
+            if (s.territories[n].owner == seat && s.territories[n].site != null && s.territories[n].site != 'horses' && !isDoubled(s, n)) n,
+        ];
+        final gain = sites.isEmpty ? 'No extra goods' : '+${sites.length} ${sites.length == 1 ? 'good' : 'goods'} a year';
+        return (effect: '$gain · defense +2', marked: sites);
+      }
+      if (it == 'catapult') {
+        final targets = targetsFrom(s, seat, t);
+        return (effect: '${targets.length} ${targets.length == 1 ? 'target' : 'targets'} in range', marked: targets);
+      }
+      if (it == 'weapon') {
+        final before = defense(s, t);
+        return (effect: 'Defense $before to ${before + 3}', marked: const <int>[]);
+      }
+      return (effect: 'Carries forces over water', marked: const <int>[]);
+    }
 
-    // What can be built on [t], with each way to pay.
-    List<({String key, String label, String sub, String icon, Action action, List<int> marked, int? sea})> options(int t) {
+    // One purchase per payment method and, for boats, per open coastline.
+    List<_Purchase> options(int t) {
       final info = analyze(s.map);
-      final out = <({String key, String label, String sub, String icon, Action action, List<int> marked, int? sea})>[];
-      for (final it in const ['city', 'weapon', 'boat']) {
-        if (!can.contains(it) || !canPlace(s, seat, it, t)) continue;
-        final payable = recipes(level, it).where((r) => canPay(p.stock, r.cost)).toList();
-        final after = s.copy();
-        var marked = <int>[];
-        String effect;
-        if (it == 'city') {
-          after.territories[t].city = true;
-          final gain = _yield(after, seat) - _yield(s, seat);
-          marked = [
-            for (final n in [t, ...neighbors(s, t)])
-              if (!isDoubled(s, n) && isDoubled(after, n)) n,
-          ];
-          effect = '${gain > 0 ? '+$gain goods a year' : 'no extra goods'} · defense +2';
-        } else if (it == 'weapon') {
-          after.territories[t].weapon = true;
-          effect = 'defense ${defense(s, t)} to ${defense(after, t)}';
-        } else {
-          effect = 'carries forces over the water';
+      final out = <_Purchase>[];
+      for (final it in choices) {
+        if (!canPlace(s, seat, it, t)) continue;
+        final (:effect, :marked) = impact(it, t);
+        if (it == 'catapult') {
+          out.add((
+            key: 'catapult',
+            label: 'Build catapult',
+            icon: it,
+            sub: '${costText(catapultPayment(p.stock, catapultCost))} · $effect',
+            action: Action('buildCatapult', seat, territory: t),
+            marked: marked,
+            sea: null,
+          ));
+          continue;
         }
+        final payable = recipes(level, it).where((r) => canPay(p.stock, r.cost));
         if (it == 'boat') {
           final seas = info.territories[t].seas.where((x) => freeBerths(s, t, x) > 0).toList();
           final names = _waterNames(t, seas);
@@ -1758,7 +1774,7 @@ class _GameScreenState extends State<GameScreen> {
             for (final r in payable) {
               out.add((
                 key: 'boat:${seas[k]}:${r.pay}',
-                label: seas.length > 1 ? 'Boat on ${names[k]}' : 'Boat',
+                label: seas.length > 1 ? 'Boat on ${names[k]}' : 'Build boat',
                 sub: '${costText(r.cost)} · $effect',
                 icon: 'boat',
                 action: Action('build', seat, item: 'boat', territory: t, pay: r.pay, sea: seas[k]),
@@ -1771,7 +1787,7 @@ class _GameScreenState extends State<GameScreen> {
           for (final r in payable) {
             out.add((
               key: '$it:${r.pay}',
-              label: _itemLabel[it]!,
+              label: 'Build $it',
               sub: '${costText(r.cost)} · $effect',
               icon: it,
               action: Action('build', seat, item: it, territory: t, pay: r.pay),
@@ -1781,28 +1797,23 @@ class _GameScreenState extends State<GameScreen> {
           }
         }
       }
-      if (canBuildAt(t)) {
-        final inReach = targetsFrom(s, seat, t);
-        out.add((
-          key: 'catapult',
-          label: 'Build catapult',
-          icon: 'catapult',
-          sub: '${costText(catapultPayment(p.stock, catapultCost))} · ${inReach.length} targets in range',
-          action: Action('buildCatapult', seat, territory: t),
-          marked: inReach,
-          sea: null,
-        ));
-      }
       return out;
     }
 
-    // What to build on the land chosen.
+    // Confirm the cost and, for a boat, which water to launch on.
     final at = _buildAt;
     if (at != null && places.contains(at)) {
       final actions = options(at);
       final info = analyze(s.map);
       if (!actions.any((a) => a.key == _preview)) _preview = actions.firstOrNull?.key;
-      final many = actions.length > 1;
+      final chooseSea = actions.map((a) => a.sea).whereType<int>().toSet().length > 1;
+      final compare = chooseSea || (item == null && !InputMode.touch.value && actions.length > 1);
+      String buttonLabel(_Purchase option) {
+        if (item == null || chooseSea || actions.length == 1) return option.label;
+        if (option.action.pay == 'gold') return 'Pay with gold';
+        return item == 'boat' ? 'Pay with timber' : 'Pay with goods';
+      }
+
       final shown = actions.where((a) => a.key == _preview).firstOrNull;
       final ghosts = <(int, bool)>[];
       if (shown?.sea != null) {
@@ -1812,17 +1823,17 @@ class _GameScreenState extends State<GameScreen> {
       }
       return _Panel(
         [
-          _who(seat, 'Build in ${_tname(at)}', null),
-          ...budget,
+          _who(seat, item == null ? 'Build in ${_tname(at)}' : 'Build a $item', null),
+          _stockLine(seat),
           _landCard(at, seat),
           for (var i = 0; i < actions.length; i++) ...[
             TvButton(
-              actions[i].label,
+              buttonLabel(actions[i]),
               icon: actions[i].icon,
               sub: actions[i].sub,
               focusNode: i == 0 ? _primary : null,
-              selected: many && actions[i].key == _preview,
-              onPreview: many
+              selected: compare && actions[i].key == _preview,
+              onPreview: compare
                   ? () {
                       if (_preview != actions[i].key) setState(() => _preview = actions[i].key);
                     }
@@ -1831,91 +1842,79 @@ class _GameScreenState extends State<GameScreen> {
                 _act(actions[i].action);
                 setState(() {
                   _buildAt = null;
-                  _mode = 'menu';
+                  _buildItem = null;
+                  _returnToItem = null;
+                  _preview = null;
                 });
               },
             ),
             _gap(6),
           ],
-          TvButton('Back to the map', onPressed: toMenu),
+          TvButton(item == null ? 'Back to choices' : 'Choose another land', onPressed: back),
         ],
         hl: Highlight(selectable: places, selected: [at], marked: shown?.marked ?? const [], ghosts: ghosts),
         focus: _Focus.primary,
+        pickOnTap: true,
+        onPick: chooseLand,
+        onPoint: (t) {
+          if (t < 0) back();
+          return false;
+        },
       );
     }
 
-    // Choosing where to build.
-    if (_mode == 'build' && places.isNotEmpty) {
-      return _pickPanel(
-        seat,
-        title: 'Where to build?',
-        hint: 'Lit lands can take something you can afford.',
-        header: budget,
-        lands: places,
-        confirm: (t) => t < 0 ? 'Build here' : 'Build in ${_tname(t)}',
-        onChoose: (t) => setState(() => _buildAt = t),
-        onBack: toMenu,
-        preview: (t) => [
-          if (canBuildAt(t)) _p('Catapult · ${targetsFrom(s, seat, t).length} targets in range', tSmall),
-          for (final it in const ['city', 'weapon', 'boat'])
-            if (can.contains(it) && canPlace(s, seat, it, t))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    GameIcon(it, size: 16, color: accent),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text('${_itemLabel[it]} can go here', style: tSmall.copyWith(color: textColor)),
-                    ),
-                  ],
-                ),
-              ),
+    if (item != null) {
+      final keys = InputMode.keyboard.value;
+      final valid = places.contains(_cursor);
+      final preview = valid ? impact(item, _cursor) : null;
+      return _Panel(
+        [
+          _who(seat, 'Place a $item', keys ? 'Choose a lit land with OK. Back changes the item.' : 'Choose a lit land to review the cost.'),
+          _stockLine(seat),
+          _p(price(item, payableOnly: true), tSmall),
+          if (_cursor >= 0) _landCard(_cursor, seat),
+          if (preview != null) _p(preview.effect) else if (_cursor >= 0) _p('You can’t build a $item here.'),
+          if (!keys) TvButton('Change item', onPressed: back),
         ],
+        hl: Highlight(selectable: places, selected: [if (valid) _cursor], marked: preview?.marked ?? const []),
+        focus: _Focus.map,
+        choosing: true,
+        pickOnTap: true,
+        onPick: chooseLand,
+        onPoint: (t) {
+          if (t < 0 && !keys) back();
+          return false;
+        },
       );
     }
 
-    final nothingToBuild = places.isEmpty;
-    // The menu: build, or be done.
-    final children = <Widget>[
-      _who(seat, '${p.name}, build', null),
-      ...budget,
-      if (nothingToBuild)
-        _p(
-          p.stockpile < 0
-              ? 'Your stockpile was captured, so there is nothing to spend. Production comes next.'
-              : can.isEmpty
-              ? siege
-                    ? 'Save your goods for next year.'
-                    : "You can't afford anything yet. Production comes next, so save up! A city is the way to win."
-              : 'None of your lands can take what you can afford.',
-        ),
-      if (places.isEmpty) _gap(6),
-      if (places.isNotEmpty) ...[
-        TvButton(
-          'Build something',
-          icon: 'city',
-          sub: places.length == 1 ? 'In ${_tname(places.single)}' : '${places.length} of your lands can take something',
-          focusNode: _primary,
-          onPressed: () => setState(() => _mode = 'build'),
-        ),
-        _gap(),
-      ],
-      TvButton('Done building', primary: nothingToBuild, focusNode: nothingToBuild ? _primary : null, onPressed: done),
-    ];
     return _Panel(
-      children,
+      [
+        _who(seat, can.isEmpty ? '${p.name}, development' : '${p.name}, what will you build?', null),
+        _stockLine(seat),
+        for (final it in can) ...[
+          TvButton(
+            name(it),
+            icon: it,
+            sub: price(it, payableOnly: true),
+            focusNode: it == preferred ? _primary : null,
+            onPressed: () => setState(() => _buildItem = it),
+          ),
+          _gap(6),
+        ],
+        if (can.isEmpty)
+          _p(p.stockpile < 0 ? 'Your stockpile was captured. Production comes next.' : 'Nothing to build this turn. Save your goods for next year.'),
+        TvButton('Done building', primary: can.isEmpty, focusNode: can.isEmpty ? _primary : null, onPressed: () => _act(Action('done', seat))),
+        if (can.length < catalog.length) ...[
+          _heading('Unavailable'),
+          for (final it in catalog)
+            if (!can.contains(it)) _p('${name(it)} · ${mine.any((t) => canPlace(s, seat, it, t)) ? price(it) : 'No suitable land'}', tSmall),
+        ],
+      ],
       hl: Highlight(selectable: places),
       focus: _Focus.primary,
-      // With a mouse or a finger, choosing a lit land on the map goes straight there.
-      onPick: (t) {
-        if (places.contains(t)) {
-          setState(() {
-            _mode = 'build';
-            _buildAt = t;
-          });
-        }
-      },
+      pickOnTap: true,
+      onPick: chooseLand,
     );
   }
 

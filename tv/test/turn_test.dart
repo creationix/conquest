@@ -1,9 +1,13 @@
+import 'dart:math' show min;
+
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
 import 'package:conquest_tv/ui/session.dart';
 import 'package:conquest_tv/ui/map_view.dart' show MapView;
 import 'package:conquest_tv/ui/standings.dart';
 import 'package:conquest_tv/ui/store.dart';
+import 'package:conquest_tv/ui/widgets.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +23,128 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Store.init();
+  });
+
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+    testWidgets('$kind can start with an item or a land, then choose payment', (tester) async {
+      final touch = kind == PointerDeviceKind.touch;
+      InputMode.keyboard.value = false;
+      InputMode.touch.value = touch;
+      tester.view.physicalSize = touch ? const Size(360, 640) : const Size(1024, 768);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.reset();
+        InputMode.keyboard.value = true;
+        InputMode.touch.value = false;
+      });
+      final s = conquest()..phase = 'development';
+      final mine = territoriesOf(s, 0);
+      final at = mine.first;
+      s.territories[at]
+        ..city = false
+        ..weapon = false;
+      s.territories[mine.last].city = true;
+      s.players.first
+        ..stock = Stock(4, 1, 1, 1)
+        ..stockpile = at;
+      final session = Session(s);
+      addTearDown(session.close);
+      await tester.pumpWidget(gameApp(session));
+      await settle(tester);
+
+      Future<void> press(String label) async {
+        final button = find.widgetWithText(TvButton, label);
+        await tester.ensureVisible(button);
+        await settle(tester);
+        await tester.tap(button, kind: kind);
+        await settle(tester);
+      }
+
+      Future<void> point(int t) async {
+        final board = tester.getRect(find.byType(MapView));
+        final k = min(board.width / s.map.width, board.height / s.map.height);
+        final cell = info(s).territories[t].anchor;
+        final x = cell % s.map.width, y = cell ~/ s.map.width;
+        final center = board.center + Offset(x + .5 - s.map.width / 2, y + .5 - s.map.height / 2) * k;
+        await tester.tapAt(center, kind: kind);
+        await settle(tester);
+      }
+
+      await press('City');
+      final map = tester.widget<MapView>(find.byType(MapView));
+      expect(map.highlight.selectable, isNot(contains(mine.last)));
+      await point(mine.last);
+      expect(find.text('Place a city'), findsOneWidget);
+      await point(at);
+      expect(find.text('Build a city'), findsOneWidget);
+      expect(find.text('Pay with gold'), findsOneWidget);
+      expect(find.text('Weapon'), findsNothing);
+      await press('Choose another land');
+      await press('Change item');
+      expect(session.state.version, s.version);
+      await point(at);
+      expect(find.textContaining('Build in '), findsOneWidget);
+      expect(find.widgetWithText(TvButton, 'Build weapon'), findsWidgets);
+      await press('Back to choices');
+      await press('City');
+      await point(at);
+      await press('Pay with goods');
+      expect(session.state.territories[at].city, isTrue);
+      expect(session.state.players.first.stock.total, 3);
+      expect(session.state.version, s.version + 1);
+      expect(find.widgetWithText(TvButton, 'City'), findsNothing);
+      expect(find.widgetWithText(TvButton, 'Weapon'), findsOneWidget);
+      await point(at);
+      await press('Build weapon');
+      expect(session.state.territories[at].weapon, isTrue);
+      expect(session.state.players.first.stock.total, 1);
+      expect(session.state.version, s.version + 2);
+      expect(find.widgetWithText(TvButton, 'Weapon'), findsNothing);
+      expect(find.widgetWithText(TvButton, 'Done building'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+  }
+
+  testWidgets('gamepad can cancel placement, return to the same item and build a boat with timber', (tester) async {
+    tvScreen(tester);
+    final s = conquest()..phase = 'development';
+    final mine = territoriesOf(s, 0);
+    for (final t in mine) {
+      s.territories[t].boats.clear();
+    }
+    s.players.first
+      ..stock = Stock(0, 1, 1, 3)
+      ..stockpile = mine.first;
+    final session = Session(s);
+    addTearDown(session.close);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester);
+    Future<void> press(LogicalKeyboardKey k) async {
+      await key(tester, k);
+      await settle(tester);
+    }
+
+    expect(find.widgetWithText(TvButton, 'City'), findsNothing);
+    expect(find.widgetWithText(TvButton, 'Weapon'), findsOneWidget);
+    expect(find.widgetWithText(TvButton, 'Boat'), findsOneWidget);
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.gameButtonA);
+    expect(find.text('Place a boat'), findsOneWidget);
+    await press(LogicalKeyboardKey.gameButtonB);
+    await press(LogicalKeyboardKey.gameButtonA);
+    expect(find.text('Place a boat'), findsOneWidget);
+    final map = tester.widget<MapView>(find.byType(MapView));
+    expect(map.highlight.selectable, mine.where((t) => canPlace(s, 0, 'boat', t)).toSet());
+    await press(LogicalKeyboardKey.gameButtonA);
+    expect(find.text('Build a boat'), findsOneWidget);
+    expect(session.state.version, s.version);
+    await press(LogicalKeyboardKey.gameButtonA);
+    expect(session.state.territories[map.cursor].boats, hasLength(1));
+    expect(session.state.players.first.stock.timber, 0);
+    expect(find.widgetWithText(TvButton, 'Boat'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('build a catapult on a phone with mixed goods', (tester) async {

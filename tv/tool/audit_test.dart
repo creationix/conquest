@@ -121,11 +121,11 @@ void main() {
     var session = await show(tester, play(st, 4, (s) => s.phase == 'production' && s.placing.contains(0)));
     await snap(tester, 'p3-place');
     await done(tester, session);
-    final dev = play(st, 4, (s) => s.year >= 3 && s.phase == 'development' && currentPlayer(s) == 0 && affordable(s, 0).length >= 2);
+    final dev = play(st, 4, (s) => s.phase == 'development' && currentPlayer(s) == 0 && s.players[0].stockpile >= 0);
     dev.players[0].stock = Stock(9, 3, 3, 6);
     session = await show(tester, dev);
     await snap(tester, 'p4-develop');
-    await tester.tap(find.text('Build something'));
+    await tester.tap(find.widgetWithText(TvButton, 'City'));
     await settle(tester);
     await snap(tester, 'p5-develop-where');
     await done(tester, session);
@@ -309,25 +309,17 @@ void main() {
     dev.players[0].stock = Stock(9, 3, 3, 6);
     session = await show(tester, dev);
     await snap(tester, 'c2-develop');
-    await key(tester, LogicalKeyboardKey.select); // Build something
+    final boat = find.widgetWithText(TvButton, 'Boat');
+    Focus.of(tester.element(find.descendant(of: boat, matching: find.text('Boat')))).requestFocus();
     await settle(tester);
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(find.text('Place a boat'), findsOneWidget);
     await snap(tester, 'c2-develop-where');
-    // Sweep the crosshair across the map, a row at a time, until it is on a
-    // land that can take a boat.
-    final boatHere = find.textContaining('Boat can go here');
-    for (var row = 0; row < 30 && boatHere.evaluate().isEmpty; row++) {
-      for (var i = 0; i < 14 && boatHere.evaluate().isEmpty; i++) {
-        await key(tester, row.isEven ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft);
-        await settle(tester, 50);
-      }
-      if (boatHere.evaluate().isEmpty) await key(tester, row < 15 ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowUp);
-    }
-    expect(boatHere, findsOneWidget);
-    await snap(tester, 'c3-develop-preview');
-    await key(tester, LogicalKeyboardKey.select); // build here: what to build
+    await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
     await snap(tester, 'c3-develop-options');
-    await key(tester, LogicalKeyboardKey.arrowDown, 2); // toward a boat
+    await key(tester, LogicalKeyboardKey.arrowDown);
     await settle(tester);
     await snap(tester, 'c4-develop-boat');
     await done(tester, session);

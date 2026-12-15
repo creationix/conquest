@@ -83,7 +83,8 @@ List<_Lesson> _lessons(Settings? settings, int level, int lords, bool keys) {
       [
         (
           'Development',
-          'From year two, spend what you saved last year. Choose a land, then a purchase. Each land holds at most one city, one weapon and one horse.',
+          'From year two, choose what to build, then choose a lit land and confirm payment. '
+              '${keys ? '' : 'You can also select a land first to see what fits. '}Each land holds at most one city, one weapon and one horse.',
         ),
         (
           'Building costs',

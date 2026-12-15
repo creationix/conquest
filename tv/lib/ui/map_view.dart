@@ -509,6 +509,9 @@ class MapView extends StatefulWidget {
   /// click chooses), as the remote's arrows do.
   final bool hoverPoints;
 
+  /// For a reversible selection, one tap can open the panel immediately.
+  final bool pickOnTap;
+
   const MapView({
     super.key,
     required this.state,
@@ -520,6 +523,7 @@ class MapView extends StatefulWidget {
     this.focusNode,
     this.interactive = true,
     this.hoverPoints = false,
+    this.pickOnTap = false,
   });
   @override
   State<MapView> createState() => _MapViewState();
@@ -1011,7 +1015,7 @@ class _MapViewState extends State<MapView> with SingleTickerProviderStateMixin {
                     return;
                   }
                   widget.focusNode?.requestFocus();
-                  if (t == widget.cursor) {
+                  if (t == widget.cursor || (widget.pickOnTap && (widget.highlight.selectable?.contains(t) ?? false))) {
                     widget.onPick?.call(t);
                   } else {
                     widget.onCursor?.call(t);
