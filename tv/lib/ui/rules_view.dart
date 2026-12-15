@@ -1,132 +1,229 @@
-// A guide to choosing a level, or a field guide for the current game.
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../engine/rules.dart' show catapultCost, catapultRange, shotCost;
 import '../engine/types.dart';
+import 'guide_diagram.dart';
+import 'icons.dart';
 import 'setup_screen.dart' show levelNames;
 import 'widgets.dart';
 
-List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = true}) {
-  final overview = settings == null;
-  final level = settings?.level ?? 4;
+typedef _Section = (String, String);
+typedef _Lesson = (Example, List<_Section>);
+
+const _levels = [
+  ('Beginner', 'Collect gold, raise horses and surround rival lands. Build cities and weapons.'),
+  ('Intermediate', 'Add iron, coal and timber. Make deals with other lords and unlock new ways to build.'),
+  ('Advanced', 'Sail between coasts. Carry a horse and a weapon across the same sea.'),
+  ('Expert', 'Move a piece during Shipment. Reinforce a border or set up a longer attack.'),
+];
+
+List<_Lesson> _lessons(Settings? settings, int level, int lords, bool keys) {
+  final browsing = settings == null;
   final goods = level >= 2;
   final boats = level >= 3;
   final trade = goods && lords >= 3;
   final chance = settings?.chance;
+  final siege = browsing || settings.domination;
   final target = settings?.citiesToWin ?? 3;
+  final currency = goods ? 'goods' : 'gold';
   return [
-    if (settings?.domination != true)
-      (
-        overview ? 'City race' : 'How to win',
-        'End a year with at least $target cities${overview ? ' (the default goal)' : ''} and more than any rival. Captured cities count. If the leaders tie, play another year. You also win immediately as the last lord standing.',
-      ),
-    if (overview || settings.domination)
-      (
-        overview ? 'Domination' : 'How to win · Domination',
-        'Take the last land of each rival. You win immediately as the last lord standing, even if some lands are unclaimed. Build as many cities as you like for income and defense.',
-      ),
-    if (overview || settings.domination)
-      (
-        'Computer styles · Domination',
-        'Choose a style for each computer in New game. Balanced grows cities and saves for later shots. Builder keeps investing in cities. Rival spends sooner and favors enemy catapults. Skill controls how far each lord looks ahead.',
-      ),
-    if (overview || settings.domination)
-      (
-        'Catapults · Domination only',
-        'Choose a land in Development and spend $catapultCost goods to place a catapult. Each land holds one. Fire once per lord per Conquest turn for $shotCost goods, keeping both attacks. The nearest catapult in range fires up to $catapultRange squares, even across water. Both lands can be behind the front line.',
-      ),
-    if (overview || settings.domination)
-      (
-        'Moving a catapult',
-        'Use Shipment to move one land, or bring a catapult into a bordering land you attack. It adds no strength. If the attack fails, you lose it. Capture its land to take it. Horses cannot carry it.${boats ? ' A boat can carry a catapult as its only cargo.' : ''}',
-      ),
-    if (overview || settings.domination)
-      (
-        'What a shot destroys',
-        'Choose one piece to destroy. The first choice is the enemy catapult, then a weapon, city, one boat or horse. The land, its resource site and stockpile stay with its owner. Follow up with an ordinary attack to take it.',
-      ),
-    if (!overview)
-      switch (level) {
-        1 => ('Your first city', 'Save 4 gold. Build beside a gold site to double its income, or on a threatened border for 2 more defense.'),
-        2 => (
-          'Plan your purchases',
-          'Use iron and coal for a weapon so you can save gold for cities.${trade ? ' If you lack one good, try a trade before the next year.' : ''}',
+    (
+      settings?.domination == true ? Example.capture : Example.city,
+      [
+        if (settings?.domination != true)
+          (
+            browsing ? 'City race' : 'How to win',
+            'Finish a year with at least $target cities${browsing ? ' by default' : ''} and more than any rival. Captured cities count. If the leaders tie, play another year. The last lord standing wins immediately.',
+          ),
+        if (siege)
+          (
+            browsing ? 'Domination' : 'How to win · Domination',
+            'Take the last land of every rival. You win immediately, even if some lands are unclaimed. Cities still improve income and defense.',
+          ),
+        (
+          'The order of a year',
+          'Develop your lands, collect production, ${trade ? 'trade, ' : ''}make one shipment and attack. Skip Development in year one. The first lord goes last next year.',
         ),
-        3 => ('Watch the coast', 'Check which shores share a sea. A boat can reach a rival across the water even if none of your lands touch theirs.'),
-        _ => ('Plan your shipment', 'You get one move before combat. Decide whether your stockpile needs shelter or a border needs reinforcements.'),
-      },
-    if (overview) ...[
-      ('Choose a level', 'Each level adds new choices. Set Chance separately to decide how much luck matters.'),
-      ('Beginner', 'Learn to surround a land. Spend gold on cities and weapons. Pastures breed horses. There is no trading.'),
-      ('Intermediate', 'Add iron, coal and timber. Use them instead of gold for some purchases. With at least three lords, you can trade goods.'),
-      ('Advanced', 'Build boats to attack across water. A boat can carry a horse and a weapon. Watch your coast even when your borders are secure.'),
-      ('Expert', 'Use Shipment to move a weapon, horse or boat instead of your stockpile. Reinforce a border before anyone attacks.'),
-    ],
-    (
-      keys ? 'Using the remote' : 'Choosing a land',
-      keys
-          ? 'Move with the arrows. Press OK to choose the highlighted land or action. Use Left and Right to change settings. Back retraces a step or opens the menu.'
-          : 'Tap a land to inspect it. Tap it again to choose it, or use the action panel. Tap water to clear your choice. Pinch to zoom and drag to explore. Pinch inward to see the whole board.',
+        if (browsing)
+          (
+            'Computer opponents',
+            'Choose Casual, Strategic or Expert separately for each computer lord. Skill changes how far they plan ahead. The game level sets the rules for everyone.',
+          ),
+      ],
     ),
     (
-      'Your first year',
-      '${settings?.selection == 'deal'
+      Example.store,
+      [
+        (
+          'Your first year',
+          '${browsing
+              ? 'Claim lands in turns or have them dealt.'
+              : settings.selection == 'deal'
               ? 'Check the lands you were dealt.'
-              : overview
-              ? 'Take turns claiming lands or deal them out at setup.'
-              : 'Take turns claiming lands. Any leftovers stay unclaimed.'} Look for ${goods ? 'gold, iron, coal, timber and pastures' : 'gold and pastures'}. A cluster of your lands can defend one another.\n\n'
-          'Start with Production. Place your stockpile somewhere well defended. Whoever takes that land gets all your stored goods. The first lord moves to the back of the line each new year.',
+              : 'Take turns claiming lands. Leftovers stay unclaimed.'} Look for ${goods ? 'gold, iron, coal, timber and pastures' : 'gold and pastures'}. Neighboring lands help defend each other.',
+        ),
+        (
+          'Protect your stockpile',
+          'After Production, choose a secure land for your goods. Whoever takes it gets everything stored there. Move it inland before the border falls.',
+        ),
+        keys
+            ? (
+                'Using the remote',
+                'Move with the arrows. Press OK to choose a land or action. Left and Right change settings. Back retraces a step or opens the menu.',
+              )
+            : (
+                'Choosing a land',
+                'Tap a land to inspect it. Tap again to choose it or use the action panel. Tap water to clear your choice. Pinch to zoom and drag to explore.',
+              ),
+      ],
     ),
     (
-      'Development · from year 2',
-      'Spend the goods you saved last year. Each land holds one city, one weapon and one horse at most.\n\n'
-          'City · 4 gold${goods ? ' or 1 each of gold, iron, coal and timber' : ''}\n'
-          'Weapon · 2 gold${goods ? ' or 1 iron and 1 coal' : ''}'
-          '${boats ? '\nBoat · 3 gold or 3 timber at a free berth on your coast' : ''}',
+      Example.city,
+      [
+        (
+          'Development',
+          'From year two, spend what you saved last year. Choose a land, then a purchase. Each land holds at most one city, one weapon and one horse.',
+        ),
+        (
+          'Building costs',
+          'City · 4 gold${goods ? ' or 1 each of gold, iron, coal and timber' : ''}\nWeapon · 2 gold${goods ? ' or 1 iron and 1 coal' : ''}${boats ? '\nBoat · 3 gold or 3 timber at a free coastal berth' : ''}${siege ? '\nCatapult · $catapultCost $currency in Domination' : ''}',
+        ),
+        ('Where to build', 'A city beside several of your sites can improve them all. A border city also adds 2 strength to nearby battles.'),
+      ],
     ),
     (
-      'Production',
-      'Each goods site gives you one unit. A city doubles that yield on its land and your bordering lands. Each pasture breeds one horse if there is room there or on connected land you own.',
+      Example.harvest,
+      [
+        (
+          'Production',
+          'Each goods site produces one unit. A city doubles the yield on its own land and on bordering lands you own. Two nearby cities still give just double.',
+        ),
+        ('Pastures', 'A pasture breeds one horse if there is room there or on connected land you own. Horses stay on the map, outside the stockpile.'),
+      ],
     ),
     if (trade)
       (
-        'Trading · three or more lords',
-        'Offer goods and say what you want in return. Accepting swaps the goods immediately. If you send the same offer to several lords, only the first can accept. Mark yourself ready when done.',
+        Example.swap,
+        [
+          (
+            'Trading',
+            'With at least three lords still playing, offer goods and name what you want. For example, if you have coal but lack iron, offer spare timber for iron. Next year you can build a weapon.',
+          ),
+          (
+            'Accept or decline',
+            'An accepted deal swaps the goods immediately. If several lords receive the same offer, only the first can accept. Mark yourself ready when finished.',
+          ),
+        ],
       ),
     (
-      'Shipment',
-      'Move your stockpile to any other land you own, or pass.'
-          '${overview || settings.domination ? ' In Domination, you can instead move a catapult to a neighboring land you own${boats ? ' or ship it alone by boat' : ''}.' : ''}'
-          '${level == 4 ? '\n\n${overview ? 'At Expert, you' : 'You'} can instead move one piece between your lands. A weapon moves one step. A horse moves up to two steps through your lands and can pick up a weapon. A boat sails to a free berth on the same sea and can carry a horse and a weapon.' : ''}',
-    ),
-    (
-      'Conquest',
-      'You have two attacks. You can spend one of them to move your stockpile. Look at the odds before committing. Other lords bordering the target can support either side or sit out.\n\n'
-          'Win and you take the land and everything on it. If you lose, the pieces you brought are gone and you cannot attack again this turn.',
-    ),
-    (
-      'Counting strength',
-      'Count 1 for each of your lands bordering the target. The defender counts the target too. On those lands add 1 per horse, 2 per city and 3 per weapon.${boats ? ' Boats on the target add 2 each to defense.' : ''}\n\n'
-          'You may bring one force. If you win, it moves into the captured land. A horse can come from two steps away and carry a weapon.${boats ? ' A boat adds 2 and can bring a horse and a weapon across the same sea.' : ''} Nearby pieces already counted never score twice.',
-    ),
-    (
-      'Chance',
+      level == 4 ? Example.ride : Example.store,
       [
-        if (overview || chance == 'low') 'Low · The stronger side wins. The attacker wins ties.',
-        if (overview || chance == 'medium') 'Medium · The stronger side wins. Ties are a coin toss.',
-        if (overview || chance == 'high') 'High · Your share of the total strength is your chance to win. An attack of 6 against 4 wins 60% of the time.',
-        if (chance != 'low')
-          '${overview ? 'On Medium and High, ' : ''}Production${trade ? ', Trading' : ''} and Shipment each have a 1 in 4 chance of being skipped. The first Production always happens.',
-      ].join('\n\n'),
+        (
+          'Shipment',
+          'Move your stockpile to any other land you own, or pass.${siege ? ' In Domination, you can instead move a catapult one land${boats ? ' or ship it alone by boat' : ''}.' : ''}',
+        ),
+        if (level == 4)
+          (
+            'Reinforce a border',
+            'Instead of the stockpile, move one piece between your lands. A weapon moves one step. A horse moves up to two steps through your lands and can pick up a weapon. A boat sails to a free berth on the same sea and can carry a horse and a weapon.',
+          ),
+      ],
     ),
+    (
+      Example.capture,
+      [
+        (
+          'Conquest',
+          'You have two attacks. Choose a target, check the odds and decide what to bring. You may spend one attack moving your stockpile.${lords >= 3 ? ' Other lords bordering the target can add their neighboring strength to either side or sit out.' : ''}',
+        ),
+        (
+          'Win or retreat',
+          'Win and you take the land and everything on it. Lose and the pieces you brought are gone. You cannot attack again this turn.${siege ? ' An unused catapult shot is still available after your attacks.' : ''}',
+        ),
+      ],
+    ),
+    (
+      Example.ride,
+      [
+        (
+          'Counting strength',
+          'Count 1 for each of your lands bordering the target. The defender counts the target too. On those lands add 1 per horse, 2 per city and 3 per weapon.${boats ? ' Boats on the target add 2 each to defense.' : ''}',
+        ),
+        (
+          'Bring one force',
+          'A horse can come from two steps away through your land and carry a weapon. For example, two bordering lands and a horse give 3 strength. Nearby pieces already counted never score twice. If you win, the force moves onto the captured land.',
+        ),
+      ],
+    ),
+    if (boats)
+      (
+        Example.sail,
+        [
+          (
+            'Across the water',
+            'Build a boat on your coast. Choose a rival shore on the same sea, even if you have no land beside it. A boat adds 2 strength to the attack.',
+          ),
+          (
+            'Cargo',
+            'Bring a horse, a weapon or both from the departure land.${siege ? ' In Domination, a catapult takes the entire boat.' : ''} Check the odds before committing the crew.',
+          ),
+        ],
+      ),
+    (
+      Example.capture,
+      [
+        (
+          'Chance',
+          [
+            if (browsing || chance == 'low') 'Low · The stronger side wins. The attacker wins ties.',
+            if (browsing || chance == 'medium') 'Medium · The stronger side wins. Ties are a coin toss.',
+            if (browsing || chance == 'high') 'High · Your share of total strength is your chance to win. An attack of 6 against 4 wins 60% of the time.',
+          ].join('\n\n'),
+        ),
+        if (chance != 'low')
+          (
+            'Skipped phases',
+            '${browsing ? 'On Medium and High, ' : ''}Production${trade ? ', Trading' : ''} and Shipment each have a 1 in 4 chance of being skipped. The first Production always happens.',
+          ),
+      ],
+    ),
+    if (siege) ...[
+      (
+        Example.siege,
+        [
+          (
+            'Catapults · Domination',
+            'During Development, spend $catapultCost $currency to place a catapult. Each land holds one. Once per lord per Conquest turn, spend $shotCost $currency to fire without using an attack.',
+          ),
+          (
+            'Choose a piece',
+            'The nearest catapult fires up to $catapultRange squares between map icons, even over water or behind the front line. Choose one piece to destroy. The default order is catapult, weapon, city, one boat, horse. The land, site and stockpile stay with their owner.',
+          ),
+        ],
+      ),
+      (
+        Example.haul,
+        [
+          (
+            'Moving a catapult',
+            'Move it one land during Shipment or bring it into a bordering land you attack. It adds no strength. If the attack fails, you lose it. Capture its land to take it. Horses cannot carry it.${boats ? ' A boat can carry it alone.' : ''}',
+          ),
+          (
+            'Computer styles · Domination',
+            'Balanced grows cities before saving for shots. Builder keeps investing in cities. Rival spends sooner and favors enemy catapults. Choose each style independently of skill in New game.',
+          ),
+        ],
+      ),
+    ],
   ];
 }
 
+List<(String, String)> rulesFor(Settings? settings, {int lords = 7, bool keys = true}) =>
+    settings == null ? _levels : [for (final lesson in _lessons(settings, settings.level, lords, keys)) ...lesson.$2];
+
 class RulesView extends StatefulWidget {
   final VoidCallback onClose;
-
-  /// The game's level, to leave out what it doesn't use; null shows every level.
   final Settings? settings;
   final int lords;
   const RulesView({super.key, required this.onClose, this.settings, this.lords = 7});
@@ -136,6 +233,34 @@ class RulesView extends StatefulWidget {
 
 class _RulesViewState extends State<RulesView> {
   final _scroll = ScrollController();
+  final _rows = List.generate(4, (_) => GlobalKey());
+  late int _level = widget.settings?.level ?? 0;
+  final _currentTopic = GlobalKey();
+  int? _topic;
+  int _choice = 0, _page = 0;
+  bool get _overview => _level == 0;
+  void _show(int level, [int page = 0]) {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _topic = null;
+      _level = level;
+      _page = page;
+      if (level > 0) _choice = level - 1;
+    });
+    if (level == 0) _reveal();
+  }
+
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final c = _rows[_choice].currentContext;
+    if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 160));
+  });
+  void _browse(int index) {
+    setState(() => _topic = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _currentTopic.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: .5);
+    });
+  }
 
   @override
   void dispose() {
@@ -143,74 +268,270 @@ class _RulesViewState extends State<RulesView> {
     super.dispose();
   }
 
-  KeyEventResult _key(FocusNode n, KeyEvent e) {
+  KeyEventResult _key(KeyEvent e, int count) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
-    final a = arrowOf(e.logicalKey);
-    final d = a == LogicalKeyboardKey.arrowDown ? 140.0 : (a == LogicalKeyboardKey.arrowUp ? -140.0 : 0.0);
-    if (d == 0) {
-      if (isActivate(e.logicalKey)) {
-        widget.onClose();
-        return KeyEventResult.handled;
+    final k = arrowOf(e.logicalKey);
+    final dx = k == LogicalKeyboardKey.arrowRight
+        ? 1
+        : k == LogicalKeyboardKey.arrowLeft
+        ? -1
+        : 0;
+    final dy = k == LogicalKeyboardKey.arrowDown
+        ? 1
+        : k == LogicalKeyboardKey.arrowUp
+        ? -1
+        : 0;
+    if (isActivate(k)) {
+      if (e is KeyDownEvent) {
+        if (_overview) {
+          _show(_choice + 1);
+        } else if (_topic == null) {
+          _browse(_page);
+        } else if (_topic == -1) {
+          _show(0);
+        } else {
+          _show(_level, _topic!);
+        }
       }
+    } else if (dx == 0 && dy == 0) {
       return KeyEventResult.ignored;
+    } else if (_overview) {
+      setState(() => _choice = (_choice + dx + dy) % 4);
+      _reveal();
+    } else if (_topic != null) {
+      final extra = widget.settings == null ? 1 : 0;
+      _browse((_topic! + dx + dy + extra) % (count + extra) - extra);
+    } else if (dx != 0) {
+      _show(_level, (_page + dx) % count);
+    } else if (_scroll.hasClients) {
+      _scroll.animateTo(
+        (_scroll.offset + dy * 120).clamp(0.0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+      );
     }
-    final to = (_scroll.offset + d).clamp(0.0, _scroll.position.maxScrollExtent);
-    _scroll.animateTo(to, duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
     return KeyEventResult.handled;
   }
 
-  @override
-  Widget build(BuildContext context) => Container(
-    color: const Color(0xd9040e14),
-    alignment: Alignment.center,
-    padding: const EdgeInsets.symmetric(vertical: 24),
-    child: Container(
-      width: fitWidth(context, 640),
-      padding: EdgeInsets.symmetric(horizontal: isPortrait(context) ? 16 : 28, vertical: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xff102c38),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: line),
+  Widget _action(String text, VoidCallback fn, {bool highlight = false}) => Semantics(
+    button: true,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: fn,
+        child: Container(
+          alignment: Alignment.center,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: highlight ? accent : chip, borderRadius: BorderRadius.circular(12)),
+          child: Text(
+            text,
+            style: tBody.copyWith(color: highlight ? bg : textColor, fontWeight: FontWeight.w700),
+          ),
+        ),
       ),
-      child: Focus(
-        autofocus: true,
-        onKeyEvent: _key,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: InputMode.keyboard,
-          builder: (context, keys, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.settings == null ? 'How to play' : 'How to play · ${levelNames[widget.settings!.level]}',
-                style: tTitle.copyWith(fontSize: isPortrait(context) ? 21 : 26),
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    ),
+  );
+
+  Widget _contents(List<_Lesson> lessons) => SingleChildScrollView(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Topics', style: tTitle),
+        for (int i = widget.settings == null ? -1 : 0; i < lessons.length; i++)
+          Padding(
+            key: _topic == i ? _currentTopic : null,
+            padding: const EdgeInsets.only(top: 6),
+            child: _action(i < 0 ? 'All levels' : '${i + 1}  ·  ${lessons[i].$2.first.$1}', () => i < 0 ? _show(0) : _show(_level, i), highlight: i == _topic),
+          ),
+      ],
+    ),
+  );
+
+  Widget _options(bool keys) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Choose a level', style: tTitle.copyWith(color: accent)),
+      const SizedBox(height: 4),
+      const Text('Each level includes the rules above it. Pick one to read its guide.', style: tMuted),
+      for (var i = 0; i < _levels.length; i++)
+        Padding(
+          key: _rows[i],
+          padding: const EdgeInsets.only(top: 8),
+          child: Semantics(
+            button: true,
+            selected: keys && _choice == i,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _choice = i),
+              child: GestureDetector(
+                onTap: () => _show(i + 1),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: _choice == i ? chipHi : chip,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _choice == i && keys ? accent : line, width: 2),
+                  ),
+                  child: Row(
                     children: [
-                      for (final (h, body) in rulesFor(widget.settings, lords: widget.lords, keys: keys)) ...[
-                        if (h.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14, bottom: 4),
-                            child: Text(h, style: tTitle.copyWith(fontSize: 18, color: accent)),
-                          ),
-                        Text(body, style: tBody),
-                      ],
+                      GameIcon(const ['city', 'trade', 'boat', 'horse'][i], size: 26, color: accent),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(_levels[i].$1, style: tTitle.copyWith(fontSize: 17)),
+                            const SizedBox(height: 3),
+                            Text(_levels[i].$2, style: tBody.copyWith(fontSize: 14)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text('›', style: tTitle),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              if (keys)
-                Text('Up and down to scroll · OK or Back to close', textAlign: TextAlign.center, style: tSmall)
-              else
-                TvButton('Close', primary: true, onPressed: widget.onClose),
-            ],
+            ),
           ),
         ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => SizedBox.expand(
+    child: ColoredBox(
+      color: bg,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: InputMode.keyboard,
+        builder: (context, keys, _) {
+          final lessons = _lessons(widget.settings, _level, widget.lords, keys);
+          final index = _page.clamp(0, lessons.length - 1);
+          final (example, sections) = lessons[index];
+          return Focus(
+            autofocus: true,
+            onKeyEvent: (_, e) => _key(e, lessons.length),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final wide = box.maxWidth >= 660 && box.maxWidth > box.maxHeight;
+                final pad = wide ? 22.0 : 14.0;
+                final diagram = GuideDiagram(example: _overview ? const [Example.city, Example.swap, Example.sail, Example.ride][_choice] : example);
+                final body = RawScrollbar(
+                  controller: _scroll,
+                  thumbVisibility: true,
+                  thumbColor: accent,
+                  radius: const Radius.circular(4),
+                  thickness: 3,
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.only(right: 9),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!wide) ...[diagram, const SizedBox(height: 14)],
+                        if (_overview)
+                          _options(keys)
+                        else
+                          for (final (title, body) in sections) ...[
+                            Text(
+                              title,
+                              style: tTitle.copyWith(color: accent, fontSize: title == sections.first.$1 ? 23 : 18),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(body, style: tBody.copyWith(height: 1.42, fontSize: 16)),
+                            const SizedBox(height: 16),
+                          ],
+                      ],
+                    ),
+                  ),
+                );
+                void prev() => _show(_level, (index - 1) % lessons.length);
+                void next() => _show(_level, (index + 1) % lessons.length);
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: pad, vertical: wide ? 12 : 8),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          if (wide) ...[const GameIcon('city', size: 26, color: accent), const SizedBox(width: 12)],
+                          Expanded(
+                            child: Text(_overview ? 'How to play' : 'How to play · ${levelNames[_level]}', style: tTitle.copyWith(fontSize: wide ? 23 : 17)),
+                          ),
+                          if (!_overview && widget.settings == null) ...[_action('Levels', () => _show(0)), const SizedBox(width: 6)],
+                          _action('Close', widget.onClose),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: _topic != null
+                            ? _contents(lessons)
+                            : wide
+                            ? Row(
+                                children: [
+                                  Expanded(flex: 9, child: diagram),
+                                  SizedBox(width: pad + 4),
+                                  Expanded(flex: 11, child: body),
+                                ],
+                              )
+                            : body,
+                      ),
+                      const SizedBox(height: 8),
+                      if (_topic != null)
+                        _action('Return to page', () => _show(_level, index))
+                      else if (_overview && keys)
+                        const Text('Arrows to choose   ·   OK to open   ·   Back to close', style: tMuted)
+                      else if (!_overview)
+                        Row(
+                          children: [
+                            _action('‹  Prev', prev),
+                            Expanded(
+                              child: Semantics(
+                                button: true,
+                                child: MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _browse(index),
+                                    child: Column(
+                                      children: [
+                                        Text('Topics   ${index + 1} / ${lessons.length}', style: tBody.copyWith(color: accentHi)),
+                                        const SizedBox(height: 5),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            for (int i = 0; i < lessons.length; i++)
+                                              Container(
+                                                width: i == index ? 16 : 5,
+                                                height: 5,
+                                                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                                                decoration: BoxDecoration(color: i == index ? accent : chipHi, borderRadius: BorderRadius.circular(4)),
+                                              ),
+                                          ],
+                                        ),
+                                        if (keys && wide)
+                                          Text(
+                                            'Left / right for pages   ·   Up / down to scroll   ·   OK for topics   ·   Back to close',
+                                            style: tSmall,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _action('Next  ›', next, highlight: true),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          );
+        },
       ),
     ),
   );
