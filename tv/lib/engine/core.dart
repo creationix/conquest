@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'core_native.dart' if (dart.library.js_interop) 'core_web.dart' as core;
 import 'map.dart';
 
-export 'core_native.dart' if (dart.library.js_interop) 'core_web.dart' show plan, polish;
+export 'core_native.dart' if (dart.library.js_interop) 'core_web.dart' show fleet, plan, polish, words;
 
 // Encantis scratch ABI. 32 header words, then one 12-word record per
 // territory and variable length neighbor and sea lists. Never retain this

@@ -15,6 +15,8 @@ external int _trap(Pointer<Void> p);
 external void _polish(Pointer<Void> p);
 @Native<Void Function(Pointer<Void>)>(symbol: 'core_plan')
 external void _plan(Pointer<Void> p);
+@Native<Void Function(Pointer<Void>)>(symbol: 'core_fleet')
+external void _fleet(Pointer<Void> p);
 
 @Native<Void Function(Pointer<Void>)>(symbol: 'core_spread')
 external void _spread(Pointer<Void> p);
@@ -37,6 +39,7 @@ final class _Instance implements Finalizable {
 final _instance = _Instance();
 final Int32List words = (_memory(_instance.handle) + _offset(_instance.handle)).cast<Int32>().asTypedList(16384);
 void polish() => _instance.run(_polish);
+void fleet() => _instance.run(_fleet);
 void plan() => _instance.run(_plan);
 void spread() => _instance.run(_spread);
 

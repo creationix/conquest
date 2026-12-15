@@ -46,6 +46,7 @@ CORE_FFI_API uint64_t core_ffi_memory_size(core_ffi* p);
 
 CORE_FFI_API uint32_t core_buffer(core_ffi* p);
 CORE_FFI_API void core_polish(core_ffi* p);
+CORE_FFI_API void core_fleet(core_ffi* p);
 CORE_FFI_API void core_plan(core_ffi* p);
 CORE_FFI_API void core_spread(core_ffi* p);
 

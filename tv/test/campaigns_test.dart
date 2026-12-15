@@ -31,7 +31,71 @@ GameState market() {
   return s;
 }
 
+GameState coast(List<int> cells, String phase, {int height = 1}) {
+  final base = line([0, 0, 1]);
+  base.players.first.stockpile = 0;
+  base.territories.last.city = true;
+  return GameState(
+    settings: Settings(level: 4, citiesToWin: 0, chance: 'low'),
+    seed: 1,
+    players: base.players,
+    territories: base.territories,
+    order: base.order,
+    phase: phase,
+    year: 2,
+    map: MapData(name: 'Coast', width: cells.length ~/ height, height: height, cells: cells),
+  );
+}
+
 void main() {
+  test('buy on the useful sea even when the same land has an earlier berth', () {
+    final s = coast([0, -1, 1, -1, 2], 'development');
+    s.territories[1].weapon = true;
+    s.players.first.stock = Stock(3);
+    final action = chooseAction(s, 0)!;
+    expect([action.item, action.territory, action.sea, action.pay], ['boat', 1, 1, 'gold']);
+    expect(apply(s, action).territories[1].boats, [1]);
+    s.players.first.stock = Stock(3, 0, 0, 3);
+    expect(chooseAction(s, 0)!.pay, 'goods');
+    s.players.first.stock = Stock(3);
+    s.territories.last.boats.add(1);
+    expect(chooseAction(s, 0)!.item, isNot('boat'));
+  });
+
+  test('save for the winning city even when a new sea route is available', () {
+    final s = coast([0, -1, 1, -1, 2], 'development');
+    s.territories[1].weapon = true;
+    s.territories.first.city = true;
+    s.players.first.stock = Stock(4);
+    s.settings.citiesToWin = 2;
+    expect(chooseAction(s, 0)!.item, 'city');
+  });
+
+  test('ferry cargo to support a friendly port beside an inland city', () {
+    final s = coast([0, -1, 1, 2], 'shipment');
+    s.territories.first
+      ..weapon = true
+      ..boats.add(0);
+    final action = chooseAction(s, 0)!;
+    expect(action.move?.kind, 'boat');
+    expect(action.move?.weapon, isTrue);
+    expect(action.move?.to, 1);
+    final next = apply(s, action);
+    expect(next.territories[1].weapon, isTrue);
+    expect(bearing(next, 0, 2), greaterThanOrEqualTo(defense(next, 2)));
+    s.settings.level = 3;
+    expect(chooseAction(s, 0)!.type, 'done');
+  });
+
+  test('move an idle boat to a port with cargo on the same sea', () {
+    final islands = coast([0, -1, 1, -1, 2, -1, -1, -1, -1, -1], 'shipment', height: 2);
+    islands.territories.first.boats.add(0);
+    islands.territories[1].weapon = true;
+    final action = chooseAction(islands, 0)!;
+    expect(action.move?.to, 1);
+    expect(apply(islands, action).territories[1].boats, [0]);
+  });
+
   test('catapults need a free friendly land in Domination', () {
     final s = line([0, 1])..phase = 'development';
     s.players.first

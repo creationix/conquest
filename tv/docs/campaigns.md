@@ -171,3 +171,30 @@ The tournament covered all four rule levels, two to seven lords, varied resource
 Rival spent 63.5% of its shots on enemy catapults, compared with 27.2% for Balanced and 28.0% for Builder. Builder scored highest while Balanced had fewer capped games in its matchups. Across the tournament 2,940 of 10,368 games reached year 80, including 2,055 with two lords left. Extending the Strategic Rival vs Builder replay to 160 years reduced caps from 341 to 265. A capped game need not be a permanent stalemate.
 
 Against the previous AI at e9a74d1, Strategic Balanced scored 61.7% ± 1.4 percentage points in 1,152 separate swapped pairs (1,184 wins, 646 losses, 474 caps). On the same 1,152 maps in single-policy play, the previous AI capped 257 games and Balanced capped 255. Completed games had median lengths of 22 and 21 years respectively. The stronger default still leaves a substantial long-game problem.
+
+## Boat planning
+
+Use `--naval=true` to run the level 3 and 4 half of the scenario grid. Each 12-case block covers both levels and two through seven players. The index passed to `--start` counts selected cases. The JSON case and seed retain the original full-grid number, so a case can be replayed without the filter using its original number. The `boats` field counts purchases by currency, shipments and resolved sea attacks by policy. File-based comparisons now give the reference the same skill as the candidate.
+
+From tv/ on ryze, compare against the previous policy using the same rules and conquest planner. The new Encantis fleet operation runs only for the new policy.
+
+```sh
+git show 039b0f2:tv/lib/engine/ai.dart > ../prior.dart
+for skill in casual strategic expert; do
+  sh tool/compare.sh --skill="$skill" --seed=regatta --jobs=12 --naval=true --cases=1152 --domination=true < ../prior.dart > "../dom-$skill.jsonl"
+  sh tool/compare.sh --skill="$skill" --seed=regatta --jobs=12 --naval=true --cases=576 < ../prior.dart > "../race-$skill.jsonl"
+done
+```
+
+Buying only for immediate gains sacrificed useful coastal defense. Spending gold early also hurt in high-chance games. The chosen policy compares the best new route on each sea with existing boats. It prioritizes timber, requires a larger gain to spend gold, and leaves early purchases to other investments on high chance or one city from victory. Spare timber can still strengthen a port. Level 4 can ferry cargo to a friendly shore or move an idle boat to a better departure point.
+
+| Held-out comparison | Casual | Strategic | Expert | Overall | Wins | Losses | Capped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Domination | 54.3% | 55.4% | 56.0% | 55.2% ± 0.8 pp | 3,057 | 2,333 | 1,522 |
+| City race | 51.0% | 51.6% | 49.5% | 50.7% ± 1.0 pp | 1,752 | 1,704 | 0 |
+
+Balanced personalities played both seats of each comparison in turn. The approximate 95% intervals use the standard error across scenarios after averaging both legs and all three skills within a scenario. Caps count half. In Domination, scores by chance were 55.9% low, 59.1% medium and 50.7% high. New lords won 50,811 of 64,782 sea attacks and previous lords won 31,926 of 46,035. Opportunity counts depend on how long each lord survives.
+
+Separate Strategic self-play on the same 1,152 Domination scenarios had 206 caps with the new policy versus 270 with the old one. Completed games took a median of 21 versus 22 years. The limit was 80 years or 20,000 steps.
+
+A native AOT timing sample on ryze used 120 level 4 Expert Domination games per policy. The 95th percentile for choosing a Development action went from 12 to 24 microseconds and Shipment from 30 to 49 microseconds. These are server measurements.

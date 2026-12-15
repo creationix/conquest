@@ -66,6 +66,7 @@ Row play(
       PlayerSetup(colors[i].name, i, true, personality: testing(i) ? styles.first : styles.second, aiDepth: testing(i) ? depth : against),
   ]);
   final counts = <String, int>{};
+  final boats = <String, int>{};
   final shots = <String, int>{};
   final first = s.order.first;
   var steps = 0;
@@ -96,6 +97,17 @@ Row play(
     if (next.error != null || next.state.version <= s.version) {
       throw StateError('Step $steps ${s.phase}: ${action.toJson()} -> ${next.error ?? "no progress"}');
     }
+    void countBoat(String kind) {
+      final key = '${testing(action!.player) ? "candidate" : "reference"}-$kind';
+      boats[key] = (boats[key] ?? 0) + 1;
+    }
+
+    if (action.type == 'build' && action.item == 'boat') countBoat('build-${action.pay}');
+    if (action.type == 'ship' && action.move!.kind == 'boat') countBoat('ship');
+    if (action.type == 'attack' && s.conquest.plan?.force?.kind == 'boat') {
+      final t = s.conquest.plan!.target;
+      countBoat(next.state.territories[t].owner == action.player ? 'won' : 'lost');
+    }
     s = next.state;
     steps++;
   }
@@ -123,6 +135,7 @@ Row play(
     'years': math.min(s.year, years),
     'steps': steps,
     'actions': counts,
+    if (boats.isNotEmpty) 'boats': boats,
     if (shots.isNotEmpty) 'shots': shots,
   };
 }
@@ -139,10 +152,12 @@ List<Row> batch(
   int against,
   bool domination,
   Styles styles,
+  bool naval,
 ) {
   final rows = <Row>[];
   for (var i = start; i < end; i += stride) {
-    final c = Scenario.at(suite, i);
+    // Use the level 3 and 4 half of each block of 24 original seeds.
+    final c = Scenario.at(suite, naval ? i ~/ 12 * 24 + 12 + i % 12 : i);
     if (domination) c.settings.citiesToWin = 0;
     for (final swap in [false, if (reference != null) true]) {
       try {
@@ -155,12 +170,12 @@ List<Row> batch(
           years: years,
           trace: trace,
           depth: depth,
-          against: against == 0 ? 2 : against,
+          against: against == 0 ? depth : against,
         );
         row['style'] = styles.first.name;
         if (reference != null) row['opponentStyle'] = styles.second.name;
         row['skill'] = skills[depth - 1];
-        if (against != 0) row['against'] = skills[against - 1];
+        if (reference != null) row['against'] = skills[(against == 0 ? depth : against) - 1];
         rows.add(row);
       } catch (e) {
         throw StateError('${c.settings.seed} swap=$swap: $e');
@@ -180,6 +195,7 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
     'trace': '',
     'skill': 'strategic',
     'against': '',
+    'naval': 'false',
     'domination': 'false',
     'style': 'balanced',
     'opponent-style': 'balanced',
@@ -199,6 +215,7 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
   }
   final depth = skills.indexOf(opts['skill']!) + 1;
   final against = skills.indexOf(opts['against']!) + 1;
+  final naval = bool.parse(opts['naval']!);
   final domination = bool.parse(opts['domination']!);
   final styles = (first: Personality.values.byName(opts['style']!), second: Personality.values.byName(opts['opponent-style']!));
   if (styles != standard && !domination) throw ArgumentError('Personalities require --domination=true');
@@ -211,13 +228,14 @@ Future<void> runCampaigns(List<String> args, {Policy? reference}) async {
   if (trace.isNotEmpty) {
     final sink = File(trace).openWrite();
     try {
-      rows.addAll(batch(suite, start, start + n, 1, years, opponent, sink, depth, against, domination, styles));
+      rows.addAll(batch(suite, start, start + n, 1, years, opponent, sink, depth, against, domination, styles, naval));
     } finally {
       await sink.close();
     }
   } else {
     final shards = await Future.wait([
-      for (var j = 0; j < jobs; j++) Isolate.run(() => batch(suite, start + j, start + n, jobs, years, opponent, null, depth, against, domination, styles)),
+      for (var j = 0; j < jobs; j++)
+        Isolate.run(() => batch(suite, start + j, start + n, jobs, years, opponent, null, depth, against, domination, styles, naval)),
     ]);
     for (var i = 0; i < n; i++) {
       final legs = opponent == null ? 1 : 2;

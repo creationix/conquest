@@ -45,6 +45,9 @@ u32 w2c_core_buffer(w2c_core*);
 /* export: 'polish' */
 void w2c_core_polish(w2c_core*);
 
+/* export: 'fleet' */
+void w2c_core_fleet(w2c_core*);
+
 /* export: 'plan' */
 void w2c_core_plan(w2c_core*);
 

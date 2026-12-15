@@ -71,7 +71,7 @@ Action? chooseAction(GameState s, int p) {
         // The independent Domination action survives a failed or final attack.
         return _siege(s, p) ?? Action('done', p);
       }
-      return tryIt(_conquer(s, p, s.players[p].aiDepth)) ?? Action('done', p);
+      return tryIt(_conquer(s, p)) ?? Action('done', p);
   }
   return null;
 }
@@ -120,9 +120,36 @@ Recipe? _cheapest(GameState s, Stock stock, String item) {
   return options.firstOrNull;
 }
 
+// Modes match the Encantis fleet operation.
+enum _Fleet { ship, timber, gold, reserve }
+
+Action? _fleet(GameState s, int p, _Fleet mode) {
+  _encodeBoard(s, p, naval: true);
+  final w = core.words;
+  w[14] = mode.index;
+  core.fleet();
+  if (w[16] < 0) return null;
+  if (mode == _Fleet.ship) {
+    return Action(
+      'ship',
+      p,
+      move: Move('boat', from: w[18], to: w[16], sea: w[22], horse: w[21] != 0, weapon: w[20] != 0),
+    );
+  }
+  return Action('build', p, item: 'boat', territory: w[16], sea: w[22], pay: mode == _Fleet.gold ? 'gold' : 'goods');
+}
+
 Action? _develop(GameState s, int p) {
   final stock = s.players[p].stock;
   final mine = territoriesOf(s, p);
+  // Preserve the last city purchase and avoid gambling scarce gold.
+  if (s.settings.level >= 3 &&
+      s.settings.chance != 'high' &&
+      (stock.timber >= 3 || stock.gold >= 3) &&
+      (s.settings.domination || cityCount(s, p) + 1 < s.settings.citiesToWin)) {
+    final boat = _fleet(s, p, stock.timber >= 3 ? _Fleet.timber : _Fleet.gold);
+    if (boat != null) return boat;
+  }
   if (s.settings.domination) {
     final style = s.players[p].personality;
     final built = mine.any((t) => s.territories[t].catapult);
@@ -211,8 +238,7 @@ Action? _develop(GameState s, int p) {
     }
   }
   if (items.contains('boat') && stock.timber >= 3) {
-    final t = mine.where((x) => canPlace(s, p, 'boat', x)).firstOrNull;
-    if (t != null) return Action('build', p, item: 'boat', territory: t, pay: 'goods');
+    return _fleet(s, p, _Fleet.reserve);
   }
   return null;
 }
@@ -267,7 +293,8 @@ Action? _ship(GameState s, int p) {
     final move = _relocate(s, p);
     if (move != null) return Action('ship', p, move: move);
   }
-  return null;
+  if (s.settings.level < 4 || !s.territories.any((t) => t.owner == p && t.boats.isNotEmpty)) return null;
+  return _fleet(s, p, _Fleet.ship);
 }
 
 /// Lands this lord already attacked or gave up on during this conquest phase.
@@ -284,7 +311,7 @@ Set<int> _triedThisPhase(GameState s, int p) {
 
 // Send one position per decision, never one call per candidate or projected
 // move. The core returns the best route. The normal rules still validate it.
-Action? _conquer(GameState s, int p, int depth) {
+void _encodeBoard(GameState s, int p, {required bool naval}) {
   final map = info(s);
   final w = core.board(map, s.players.length);
   w[9] = switch (s.settings.chance) {
@@ -295,7 +322,8 @@ Action? _conquer(GameState s, int p, int depth) {
   w[10] = p;
   w[11] = s.conquest.attacksLeft > 1 ? 1 : 0;
   w[13] = s.settings.level;
-  w[23] = depth;
+  w[23] = s.players[p].aiDepth;
+  w[31] = map.seas.length;
   for (final q in s.players) {
     w[2 + q.id] = !q.alive
         ? 0
@@ -303,9 +331,9 @@ Action? _conquer(GameState s, int p, int depth) {
         ? 2
         : 1;
   }
-  final tried = _triedThisPhase(s, p);
+  final tried = naval ? null : _triedThisPhase(s, p);
   var cursor = w[15];
-  final water = s.settings.level >= 3 && s.territories.any((t) => t.boats.isNotEmpty);
+  final water = naval || s.settings.level >= 3 && s.territories.any((t) => t.boats.isNotEmpty);
   for (final land in map.territories) {
     final id = land.id, base = core.row(id);
     final t = s.territories[id];
@@ -316,7 +344,7 @@ Action? _conquer(GameState s, int p, int depth) {
     w[base + 6] = t.city ? 1 : 0;
     w[base + 7] = t.boats.length;
     w[base + 8] = t.owner >= 0 && s.players[t.owner].stockpile == id ? s.players[t.owner].stock.total : -1;
-    w[base + 9] = tried.contains(id) ? 1 : 0;
+    w[base + 9] = (tried?.contains(id) ?? t.catapult) ? 1 : 0;
     w[base + 10] = cursor;
     w[base + 11] = water ? land.seas.length : 0;
     if (!water || land.seas.isEmpty) continue;
@@ -330,6 +358,11 @@ Action? _conquer(GameState s, int p, int depth) {
       w[cursor++] = count;
     }
   }
+}
+
+Action? _conquer(GameState s, int p) {
+  _encodeBoard(s, p, naval: false);
+  final w = core.words;
   core.plan();
   final risky = s.settings.chance == 'high' && s.conquest.attacksLeft == 2 && w[16] >= 0 && winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;
   if (w[16] < 0 || risky || (s.settings.domination && s.players[p].personality == Personality.rival)) {

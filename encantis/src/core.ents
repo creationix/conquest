@@ -197,13 +197,149 @@ func forecast(t: i32, a: i32, d: i32) -> f64 {
   return (3.0 * odds(attack, defend) + alone) / 4.0
 }
 
-// Best extra strength on a follow-up. All these targets now touch us.
-func berth(t: i32, sea: i32) -> i32 {
+func port_slot(t: i32, sea: i32) -> i32 {
   for i in seas(t) {
     let k = coast(t) + 3 * i as i32
-    return k when w[k] == sea && w[k + 1] > 0
+    return k when w[k] == sea
   }
   return -1
+}
+
+func berth(t: i32, sea: i32) -> i32 {
+  let slot = port_slot(t, sea)
+  return if slot >= 0 && w[slot + 1] > 0 { slot } else { -1 }
+}
+
+// Fleet planning shares the conquest board. Word 14 selects shipment (0),
+// timber (1), gold (2) or spare timber for defense (3). Word 31 counts seas.
+// The per-land tried flag is reused for catapults outside conquest.
+func danger(t: i32) -> i32 {
+  let peak = 0
+  for i in degree(t) {
+    let q = owner(neighbor(t, i))
+    if q >= 0 && q != w[10] { peak = max(peak, bearing(q, t)) }
+  }
+  return peak - defense(t)
+}
+
+func route_value(port: i32, sea: i32) -> f64 {
+  let score = 0.0
+  for j in w[0] {
+    let t = j as i32
+    continue when owner(t) == w[10] || berth(t, sea) < 0
+    let a = bearing(w[10], t)
+    let d = defense(t)
+    // Cargo on an adjacent land already contributes to the total.
+    let cargo = if touches(port, t) { 0 } else { horse(port) + 3 * gear(port) }
+    let prob = odds(a + 2 + cargo, d)
+    continue when w[9] == 2 && prob < 0.7
+    let worth = 4.0 + value(t) + 10 * city(t) + 4 * gear(t) + 8 * w[row(t) + 9]
+    score = max(score, (prob - odds(a, d)) * worth)
+  }
+  return score
+}
+
+// Ferry cargo from an interior port to help a friendly shore reach
+// neighboring lands, even inland ones with no direct sea route.
+func ferry() -> bool {
+  let best = 0.0
+  for i in w[0] {
+    let src = i as i32
+    continue when owner(src) != w[10] || boats(src) == 0 || horse(src) + gear(src) == 0
+    let safe = true
+    for j in degree(src) {
+      if owner(neighbor(src, j)) != w[10] { safe = false }
+    }
+    continue when !safe
+    for k in seas(src) {
+      let slot = coast(src) + 3 * k as i32
+      continue when w[slot + 2] == 0
+      let sea = w[slot]
+      for j in w[0] {
+        let to = j as i32
+        continue when owner(to) != w[10] || src == to || berth(to, sea) < 0
+        let h = horse(src) * (1 - horse(to))
+        let g = gear(src) * (1 - gear(to))
+        continue when h + g == 0
+        for r in degree(to) {
+          let t = neighbor(to, r)
+          continue when owner(t) == w[10]
+          let a = bearing(w[10], t)
+          let d = defense(t)
+          let gain = (odds(a + h + 3 * g, d) - odds(a, d)) * (4.0 + value(t) + 10 * city(t))
+          continue when gain <= best
+          best = gain
+          w[16] = to
+          w[18] = src
+          w[20] = g
+          w[21] = h
+          w[22] = sea
+        }
+      }
+    }
+  }
+  return best > 0.0
+}
+
+func defend_port() {
+  // Spend surplus timber on exposed ports, favoring useful cargo.
+  let best = -999
+  for i in w[0] {
+    let t = i as i32
+    continue when owner(t) != w[10] || seas(t) == 0
+    let score = danger(t) + 6 * gear(t) + 2 * horse(t) + 3 * city(t)
+    continue when score <= best
+    for k in seas(t) {
+      let slot = coast(t) + 3 * k as i32
+      continue when w[slot + 1] == 0
+      w[16] = t
+      w[22] = w[slot]
+      best = score
+      break
+    }
+  }
+}
+
+export func fleet() {
+  w = arena as [*]mut i32
+  w[16] = -1
+  if w[14] == 3 {
+    defend_port()
+    return
+  }
+  let ship = w[14] == 0
+  if ship && ferry() { return }
+  w[20] = 0
+  w[21] = 0
+  let gain = if ship { 0.5 } elif w[14] == 1 { 1.0 } else { 12.0 }
+  for i in w[31] {
+    let sea = i as i32
+    let current = 0.0
+    let potential = 0.0
+    let src = -1
+    let to = -1
+    for j in w[0] {
+      let t = j as i32
+      continue when owner(t) != w[10]
+      let slot = port_slot(t, sea)
+      continue when slot < 0
+      let score = route_value(t, sea)
+      if w[slot + 2] > 0 {
+        current = max(current, score)
+        if ship && (src < 0 || danger(t) < danger(src)) { src = t }
+      } elif score > potential {
+        to = t
+        potential = score
+      }
+    }
+    // Buy only an improvement over the best departure already available.
+    continue when potential - current <= gain
+    continue when ship && (src < 0 || danger(src) >= -2)
+    gain = potential - current
+    w[16] = to
+    w[18] = src
+    w[22] = sea
+  }
 }
 
 func bonus(t: i32) -> i32 {

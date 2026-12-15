@@ -130,9 +130,28 @@ function cheapest(s: GameState, stock: Stock, item: Item) {
   return options[0];
 }
 
+const fleetModes = {ship: 0, timber: 1, gold: 2, reserve: 3};
+
+function fleet(s: GameState, p: number, mode: keyof typeof fleetModes): Action | null {
+  encodeBoard(s, p, true);
+  const w = words;
+  w[14] = fleetModes[mode];
+  core.fleet();
+  if (w[16] < 0) return null;
+  if (mode === 'ship') return {type: 'ship', player: p, move: {
+    kind: 'boat', from: w[18], to: w[16], sea: w[22], horse: !!w[21], weapon: !!w[20],
+  }};
+  return {type: 'build', player: p, item: 'boat', territory: w[16], sea: w[22], pay: mode === 'gold' ? 'gold' : 'goods'};
+}
+
 function develop(s: GameState, p: number): Action | null {
   const stock = s.players[p].stock;
   const mine = territoriesOf(s, p);
+  if (s.settings.level >= 3 && s.settings.chance !== 'high' && (stock.timber >= 3 || stock.gold >= 3) &&
+      (s.settings.citiesToWin === 0 || cityCount(s, p) + 1 < s.settings.citiesToWin)) {
+    const boat = fleet(s, p, stock.timber >= 3 ? 'timber' : 'gold');
+    if (boat) return boat;
+  }
   if (s.settings.citiesToWin === 0) {
     const built = mine.some(t => s.territories[t].catapult);
     const style = s.players[p].personality;
@@ -208,8 +227,7 @@ function develop(s: GameState, p: number): Action | null {
     }
   }
   if (items.includes('boat') && stock.timber >= 3) {
-    const t = mine.find((x) => canPlace(s, p, 'boat', x));
-    if (t !== undefined) return { type: 'build', player: p, item: 'boat', territory: t, pay: 'goods' };
+    return fleet(s, p, 'reserve');
   }
   return null;
 }
@@ -252,7 +270,12 @@ function ship(s: GameState, p: number): Action | null {
   if (best !== now && threat(s, p, now) > threat(s, p, best) + 1) {
     return { type: 'ship', player: p, move: { kind: 'stockpile', to: best } };
   }
-  return s.settings.citiesToWin === 0 ? relocate(s, p) : null;
+  if (s.settings.citiesToWin === 0) {
+    const move = relocate(s, p);
+    if (move) return move;
+  }
+  if (s.settings.level < 4 || !s.territories.some(t => t.owner === p && t.boats.length)) return null;
+  return fleet(s, p, 'ship');
 }
 
 /** Lands this lord already attacked or gave up on during this conquest phase. */
@@ -271,7 +294,7 @@ function triedThisPhase(s: GameState, p: number): Set<number> {
 // Run the same Encantis planner as the app so skill changes have one source.
 const core = new WebAssembly.Instance(new WebAssembly.Module(
   readFileSync(new URL('../../tv/web/core.wasm', import.meta.url)),
-)).exports as { memory: WebAssembly.Memory; buffer(): number; plan(): void };
+)).exports as { memory: WebAssembly.Memory; buffer(): number; fleet(): void; plan(): void };
 const words = new Int32Array(core.memory.buffer, core.buffer(), 16384);
 
 function siege(s: GameState, p: number): Action | null {
@@ -302,7 +325,7 @@ function siege(s: GameState, p: number): Action | null {
   return null;
 }
 
-function conquer(s: GameState, p: number): Action | null {
+function encodeBoard(s: GameState, p: number, naval: boolean) {
   const map = info(s);
   const w = words;
   const depth = s.players[p].aiDepth ?? 2;
@@ -314,8 +337,9 @@ function conquer(s: GameState, p: number): Action | null {
   w[11] = Number(s.conquest.attacksLeft > 1);
   w[13] = s.settings.level;
   w[23] = depth;
+  w[31] = map.seas.length;
   for (const q of s.players) w[2 + q.id] = !q.alive ? 0 : q.ai ? 2 : 1;
-  const tried = triedThisPhase(s, p);
+  const tried = naval ? null : triedThisPhase(s, p);
   let cursor = 32 + 12 * w[0];
   for (const land of map.territories) {
     const id = land.id, t = s.territories[id];
@@ -326,12 +350,17 @@ function conquer(s: GameState, p: number): Action | null {
     cursor += land.neighbors.length;
     const seas = new Set([...t.boats, ...land.seas]);
     w.set([t.owner, Math.round(siteValue(s, id) * 10), start, land.neighbors.length,
-      +t.horse, +t.weapon, +t.city, t.boats.length, loot, +tried.has(id), cursor, seas.size], 32 + id * 12);
+      +t.horse, +t.weapon, +t.city, t.boats.length, loot, +(tried?.has(id) ?? !!t.catapult), cursor, seas.size], 32 + id * 12);
     for (const sea of seas) {
       w.set([sea, freeBerths(s, id, sea), t.boats.filter(b => b === sea).length], cursor);
       cursor += 3;
     }
   }
+}
+
+function conquer(s: GameState, p: number): Action | null {
+  encodeBoard(s, p, false);
+  const w = words;
   core.plan();
   const risky = s.settings.chance === 'high' && s.conquest.attacksLeft === 2 && w[16] >= 0 &&
     winOdds(s, bearing(s, p, w[16]), defense(s, w[16])) < 0.55;

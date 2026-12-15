@@ -114,6 +114,13 @@ void core_polish(core_ffi* p) {
   if (p->trap == WASM_RT_TRAP_NONE) w2c_core_polish(&p->m);
 }
 
+void core_fleet(core_ffi* p) {
+  ready();
+  if (p->trap != WASM_RT_TRAP_NONE) return; /* trapped before: it stays so */
+  p->trap = (int32_t)wasm_rt_impl_try();
+  if (p->trap == WASM_RT_TRAP_NONE) w2c_core_fleet(&p->m);
+}
+
 void core_plan(core_ffi* p) {
   ready();
   if (p->trap != WASM_RT_TRAP_NONE) return; /* trapped before: it stays so */
