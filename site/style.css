@@ -104,7 +104,6 @@ dialog button { display: block; font-size: 32px; line-height: 44px; width: 44px;
   .scene { height: 65vw; object-position: 92% center; mask-image: linear-gradient(black 67%,transparent); -webkit-mask-image: linear-gradient(black 67%,transparent) }
   .hero::before { display: none }
   .hero .wrap { text-align: center; padding: 55vw 0 32px }
-  .hero .kicker { justify-content: center; text-shadow: 0 2px 3px #071f28 }
   .hero .kicker::before { display: none }
   h1 { font-size: clamp(60px,17vw,94px); margin: 5px 0 12px }
   .intro { max-width: 410px; margin: auto; font-size: 17px }
