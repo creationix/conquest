@@ -43759,8 +43759,8 @@ return A.F($async$lJ,r)},
 a6l(a){return this.H(new A.T9(this,a))},
 a1(a){var s=this.e,r=A.afj(a,520,16)
 return A.ki(A.br(A.nv(s==null?this.a1p():this.a1D(s),null,null),null,r))},
-a1p(){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b=this,a=null,a0=A.a("BCDFGHJKLMNPQRSTVWXZ23456789".split(""),t.s),a1=t.p,a2=A.a([B.Ok,B.a8,A.a0("GAMES NEARBY",a,a,B.r.h_(1),a),B.z],a1),a3=b.x
-if(a3.length===0)a2.push(B.Oo)
+a1p(){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b=this,a=null,a0=A.a("BCDFGHJKLMNPQRSTVWXZ23456789".split(""),t.s),a1=t.p,a2=A.a([B.Oj,B.a8,A.a0("GAMES NEARBY",a,a,B.r.h_(1),a),B.z],a1),a3=b.x
+if(a3.length===0)a2.push(B.On)
 else for(a3=A.SE(a3,0,t.yZ),s=J.ad(a3.a),a3=a3.b,r=new A.kC(s,a3),q=t.kc,p=t.W,o=b.Q;r.m();){n={}
 m=r.c
 m=m>=0?new A.K(a3+m,s.gu()):A.a3(A.bo())
@@ -43820,7 +43820,7 @@ j=A.bT(B.R[B.f.ab(l.c,7)].b)
 i=l.a
 h=A.aqr(a,i)
 e.toString
-B.b.t(r,A.a([new A.cE(k,h,f,j,B.k,new A.T7(a,e,l),!1,A.af1(e,i)===m,!1,f,!0,f,f),B.z],p))}else if(!d)r.push(B.Ol)
+B.b.t(r,A.a([new A.cE(k,h,f,j,B.k,new A.T7(a,e,l),!1,A.af1(e,i)===m,!1,f,!0,f,f),B.z],p))}else if(!d)r.push(B.Ok)
 g=this.r
 if(g!=null)B.b.t(r,A.a([B.z,A.a0(g,f,f,B.aM.iw(B.dk),f)],p))
 r.push(B.bx)
@@ -45244,7 +45244,7 @@ s.e=s.b=null
 s.zv(this.b.b)},
 $S:0}
 A.G0.prototype={
-a1(a){var s,r,q,p,o,n,m=this,l=null,k=m.c,j=A.d5(k),i=A.rX(a),h=A.afj(a,i?460:400,24),g=t.p,f=A.a([B.Og,B.Oj,A.br(l,i?22:24,l)],g),e=m.y,d=e==null
+a1(a){var s,r,q,p,o,n,m=this,l=null,k=m.c,j=A.d5(k),i=A.rX(a),h=A.afj(a,i?460:400,24),g=t.p,f=A.a([B.Og,B.Oo,A.br(l,i?22:24,l)],g),e=m.y,d=e==null
 if(!d){s=m.z
 if(s==null)s="The game this device was in"
 B.b.t(f,A.a([A.au("Back to online game "+e,!0,l,B.k,!0,l,"person",m.Q,l,!0,!1,s),B.a8],g))}e=j==null
@@ -45385,7 +45385,7 @@ s.push(A.fl(a0,a0,r,a0,"World",new A.abv(a),new A.abw(),a7,B.FJ,!0,o))
 s.push(B.z)
 if(a.gaZ().a.f.a==="random")B.b.t(s,A.a([A.fl(a0,a0,a0,a0,"Water",new A.aby(a),new A.abz(),a.gaZ().a.f.c,B.j6,!0,o),B.z,A.au("Draw another map",!1,a0,B.k,!0,a0,a0,new A.abA(a),a0,!1,!1,a0),B.z],a9))
 s.push(B.bx)
-s.push(B.Om)
+s.push(B.Ol)
 s.push(B.z)
 s.push(B.N5)
 s.push(B.z)
@@ -45619,7 +45619,7 @@ o=A.k(g.r?i.$1(a3[g.a]):"eliminated")
 n=B.f.ab(g.c,7)
 f=A.bT(B.R[n].b)
 f=A.a([new A.eh(f,11,c),B.N1,new A.hd(1,B.bm,A.a0(r,1,B.bP,g.r?B.aM:B.P,c),c)],a2)
-if(!g.r)f.push(B.On)
+if(!g.r)f.push(B.Om)
 else if(a0)B.b.t(f,A.a([new A.dh("shield",15,A.bT(B.R[n].b),c),B.k8,A.a0(i.$1(a3[g.a]),c,c,B.aM,c)],a2))
 else{n=A.a([],a2)
 for(e=g.a,d=0;d<a;++d)n.push(new A.dh("city",17,d<a3[e]?B.u:B.zM,c))
@@ -76635,12 +76635,12 @@ B.Og=new A.ct("Conquest",null,B.O4,B.at,null,null,null)
 B.Oh=new A.ct("It\u2019s in the menu of the device hosting the game.",null,B.P,null,null,null,null)
 B.O0=new A.bX(!0,B.T,null,null,null,null,30,B.lK,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.Oi=new A.ct("New game",null,B.O0,null,null,null,null)
-B.Oj=new A.ct("Land, wealth and war for 2 to 7 lords",null,B.P,B.at,null,null,null)
-B.Ok=new A.ct("Join a game",null,B.a9,null,null,null,null)
-B.Ol=new A.ct("Waiting for the host to start the game.",null,B.aM,null,null,null,null)
-B.Om=new A.ct("SOUND",null,B.hd,null,null,null,null)
-B.On=new A.ct("Out",null,B.r,null,null,null,null)
-B.Oo=new A.ct("None yet. A game shows up here once its host chooses Play online in the menu.",null,B.P,null,null,null,null)
+B.Oj=new A.ct("Join a game",null,B.a9,null,null,null,null)
+B.Ok=new A.ct("Waiting for the host to start the game.",null,B.aM,null,null,null,null)
+B.Ol=new A.ct("SOUND",null,B.hd,null,null,null,null)
+B.Om=new A.ct("Out",null,B.r,null,null,null,null)
+B.On=new A.ct("None yet. A game shows up here once its host chooses Play online in the menu.",null,B.P,null,null,null,null)
+B.Oo=new A.ct("Turn-based strategy for the whole table",null,B.P,B.at,null,null,null)
 B.Op=new A.ct("MAP",null,B.hd,null,null,null,null)
 B.Oq=new A.ct("Saved games",null,B.a9,null,null,null,null)
 B.Or=new A.x9(null)
