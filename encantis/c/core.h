@@ -26,18 +26,25 @@ extern "C" {
 
 typedef struct w2c_core {
   u32 w2c_g0;
-  u32 w2c_g1;
-  f64 w2c_g2;
-  u32 w2c_g3;
+  f64 w2c_g1;
+  u32 w2c_g2;
+  f64 w2c_g3;
   f64 w2c_g4;
   f64 w2c_g5;
-  f64 w2c_g6;
   wasm_rt_memory_t w2c_memory;
 } w2c_core;
 
 void wasm2c_core_instantiate(w2c_core*);
 void wasm2c_core_free(w2c_core*);
 wasm_rt_func_type_t wasm2c_core_get_func_type(uint32_t param_count, uint32_t result_count, ...);
+
+#ifndef wasm_multi_ii
+#define wasm_multi_ii wasm_multi_ii
+struct wasm_multi_ii {
+  u32 i0;
+  u32 i1;
+};
+#endif  /* wasm_multi_ii */
 
 /* export: 'memory' */
 wasm_rt_memory_t* w2c_core_memory(w2c_core* instance);

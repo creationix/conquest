@@ -1,6 +1,6 @@
 # core: an Encantis program as a C library
 
-Written by `encantis lib --checks bounds` (encantis 0.6.0, 1.0.42).
+Written by `encantis lib --checks bounds` (encantis 0.8.0, 1.0.42).
 `core.c` and `core.h` are the program, translated from its release wasm module (as `encantis wasm --release` writes it) by wabt's wasm2c;
 the `wasm-rt*` files are wasm2c's runtime, set up at the top of `wasm-rt.h` for the checks
 chosen. `core-ffi.h` and `core-ffi.c` are the same exports as plain functions for an FFI.
@@ -31,7 +31,9 @@ and calls only that one is enough. An export that takes or gives a host referenc
 more than one result, has no FFI function: `core-ffi.h` names them. Values go in and out as
 arguments and results. Where the program gives a pointer or a slice, that is an offset into
 its memory (`core_ffi_memory(p)`, `core_ffi_memory_size(p)` bytes), whose address can change
-when the memory grows. Build the FFI as a shared library, for example:
+when the memory grows. A `?*T` is the offset, 0 for none, and a `?[]T` the offset and the length, offset
+0 for none: a plain pointer is never 0. Build the FFI as a
+shared library, for example:
 
 - macOS: `cc -O2 -shared -fvisibility=hidden -o libcore.dylib core.c wasm-rt-exceptions-impl.c wasm-rt-impl.c wasm-rt-mem-impl.c core-ffi.c`
 - Android (NDK, each ABI): `$CC -O2 -shared -fPIC -fvisibility=hidden -o libcore.so core.c wasm-rt-exceptions-impl.c wasm-rt-impl.c wasm-rt-mem-impl.c core-ffi.c -lm`
