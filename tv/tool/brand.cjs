@@ -78,5 +78,5 @@ async function main() {
     <path fill="#fff3d9" transform="translate(82 59) scale(21.5)" d="${word}"/>`;
   await render(res+'/drawable-xhdpi/banner.png',640,banner,360);
 }
-module.exports = {defs, icon, mark, mono, center, mac, render};
+module.exports = {defs, icon, mark, mono, center, mac, render, word};
 if (require.main === module) main().catch(e=>{console.error(e);process.exitCode=1});

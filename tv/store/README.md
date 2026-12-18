@@ -1,0 +1,59 @@
+# Conquest in the stores
+
+Conquest is free on the web at conquest.creationix.com, and sold for $0.99 in
+the App Store and on Google Play, as a way to support it (like Monkey Fist).
+
+- iOS: bundle identifier `com.creationix.conquest`, team `WH3H4749G6`.
+- Android: package `com.creationix.conquest`, signed with the upload key shared
+  with Monkey Fist (`~/.android/monkey-fist-upload.jks`, alias `upload`).
+- The Mac app (`com.creationix.conquestTv`) isn't in the store yet.
+
+## Releasing
+
+`sh tv/tool/release.sh X.Y.Z` sets the version (build number = commit count),
+rebuilds the web game, tags and pushes. The tag starts `.github/workflows/android-builds.yml`,
+which publishes the GitHub release with the APKs and `conquest-X.Y.Z.aab`.
+
+Then, for iOS, from `tv/`:
+
+```sh
+flutter build ipa --release   # the build number comes from pubspec.yaml
+```
+
+and upload `build/ios/ipa/*.ipa` with Apple's Transporter app, or open
+`build/ios/archive/Runner.xcarchive` in Xcode and choose Distribute App → App
+Store Connect. `Info.plist` declares `ITSAppUsesNonExemptEncryption` false (the
+app uses only the system's HTTPS), so uploads skip the export compliance
+question.
+
+## Once, in App Store Connect
+
+1. My Apps → + → New App: iOS, bundle identifier `com.creationix.conquest`,
+   SKU `conquest`. The App Store name must be unique across the store: if
+   "Conquest" is taken, use something like "Conquest: Lords and Lands"; the name
+   under the icon stays "Conquest".
+2. Pricing and Availability: $0.99, no in-app purchases.
+3. TestFlight tab: internal testers (members of the App Store Connect team) get a
+   build as soon as it's processed. External testers join by email or a public
+   link after the first build of each version passes Beta App Review, which
+   asks for a description, contact email and the privacy policy URL
+   (https://conquest.creationix.com/privacy.md).
+
+## Once, in the Play Console
+
+1. Create app: name Conquest, game, paid, and the declarations.
+2. Fill the store listing and App content forms from `google-play/listing.md`.
+3. Test and release → Closed testing: create a track (or use Alpha), add testers
+   by email list or Google Group, and upload the `.aab` from the GitHub release.
+   The first upload must be made in the Console; it enrolls the app in Play App
+   Signing with the upload key above.
+4. Add Android TV under Advanced settings → Form factors.
+
+## GitHub secrets
+
+CI signs with the same two secrets as Monkey Fist, set on this repository:
+
+```sh
+base64 -i ~/.android/monkey-fist-upload.jks | gh secret set ANDROID_UPLOAD_KEYSTORE -R creationix/conquest
+gh secret set ANDROID_UPLOAD_PASSWORD -R creationix/conquest   # prompts for it
+```

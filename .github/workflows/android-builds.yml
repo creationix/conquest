@@ -1,0 +1,143 @@
+name: Android builds
+
+# Builds the signed Android apps on version tags (vX.Y.Z, from
+# tv/tool/release.sh) and when run by hand (Actions > Android builds > Run
+# workflow), never on plain pushes, as Monkey Fist does:
+#
+# - A run by hand on main updates the android-latest prerelease, whose
+#   conquest.apk link stays the one to send people.
+# - A version tag publishes that version's GitHub release, with the APKs to
+#   install directly and the App Bundle to upload in the Play Console. The web
+#   game is free too: the store apps are a way to support the game, not a gate.
+#
+# Both are signed with the upload key shared with Monkey Fist: the
+# ANDROID_UPLOAD_KEYSTORE (base64 of the .jks) and ANDROID_UPLOAD_PASSWORD
+# secrets. Play re-signs what it delivers with the app signing key it keeps.
+#
+# The build number is the commit count, as release.sh uses, so a later commit
+# always builds higher. The Flutter tests run on the Mac before releases: the
+# golden screenshots are rendered there and differ on Linux.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.1
+
+defaults:
+  run:
+    shell: bash
+    working-directory: tv
+
+jobs:
+  android:
+    name: Android App Bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the commit count is the build number
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
+          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Check the tag matches pubspec.yaml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          grep -q "^version: ${GITHUB_REF_NAME#v}+" pubspec.yaml ||
+            { echo "::error::$GITHUB_REF_NAME doesn't match pubspec.yaml's version; release with tv/tool/release.sh."; exit 1; }
+      - name: Write the signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::The ANDROID_UPLOAD_KEYSTORE secret is missing; Play refuses bundles signed with the debug key."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=upload\nstoreFile=%s\n' \
+            "$PASSWORD" "$PASSWORD" "$RUNNER_TEMP/upload.jks" > android/key.properties
+      - name: Build the APKs and the App Bundle
+        run: |
+          build=$(git rev-list --count HEAD)
+          # One APK per processor, each a third of a universal APK's size. Flutter
+          # adds 1000 (32-bit ARM), 2000 (64-bit ARM) or 4000 (x86_64) to each
+          # one's version code, so each updates its own earlier builds.
+          flutter build apk --release --split-per-abi --build-number "$build"
+          mkdir -p dist
+          for abi in armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "dist/conquest-$abi.apk"
+          done
+          # Every current phone and TV is 64-bit ARM: the plain name is the one to send people.
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/conquest.apk
+          # Play builds each device's APK from the bundle; its version code is the
+          # build number itself, which only grows.
+          flutter build appbundle --release --build-number "$build"
+          cp build/app/outputs/bundle/release/app-release.aab dist/conquest.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: tv/dist/*
+          retention-days: 30
+
+  publish:
+    name: Publish
+    needs: [android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: tv/dist
+      - name: Update the android-latest prerelease
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=$(git rev-list --count HEAD)
+          git tag -f android-latest "$GITHUB_SHA"
+          git push -f origin refs/tags/android-latest
+          notes="Built from $GITHUB_SHA (build $build). Open this page on an Android phone, tablet or TV, download conquest.apk, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; conquest-armeabi-v7a.apk is for older 32-bit devices, and conquest-x86_64.apk for emulators and Chromebooks."
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest dist/*.apk --clobber
+            gh release edit android-latest --notes "$notes"
+          else
+            gh release create android-latest dist/*.apk --prerelease --title "Android (latest build)" --notes "$notes"
+          fi
+      - name: Publish the version's release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cd dist
+          mv conquest.apk "conquest-$version.apk"
+          mv conquest.aab "conquest-$version.aab"
+          for f in conquest-armeabi-v7a.apk conquest-x86_64.apk; do mv "$f" "conquest-$version-${f#conquest-}"; done
+          notes="Conquest $version (build $(git rev-list --count HEAD)).
+
+          - Web: https://conquest--$(echo "$GITHUB_REF_NAME" | tr . -).revision.site/app/ is this version for good; https://conquest.creationix.com/app/ is always the latest.
+          - Android phones, tablets and TV: download conquest-$version.apk below on the device, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; the armeabi-v7a APK is for older 32-bit devices, and the x86_64 one for emulators and Chromebooks.
+          - iPhone and iPad: through TestFlight.
+          - Google Play: conquest-$version.aab is the App Bundle to upload to the Play Console."
+          gh release create "$GITHUB_REF_NAME" ./*.apk ./*.aab --verify-tag --title "Conquest $version" --notes "$notes"
