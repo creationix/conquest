@@ -43760,7 +43760,7 @@ a6l(a){return this.H(new A.T9(this,a))},
 a1(a){var s=this.e,r=A.afj(a,520,16)
 return A.ki(A.br(A.nv(s==null?this.a1p():this.a1D(s),null,null),null,r))},
 a1p(){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b=this,a=null,a0=A.a("BCDFGHJKLMNPQRSTVWXZ23456789".split(""),t.s),a1=t.p,a2=A.a([B.Oj,B.a8,A.a0("GAMES NEARBY",a,a,B.r.h_(1),a),B.z],a1),a3=b.x
-if(a3.length===0)a2.push(B.On)
+if(a3.length===0)a2.push(B.Oo)
 else for(a3=A.SE(a3,0,t.yZ),s=J.ad(a3.a),a3=a3.b,r=new A.kC(s,a3),q=t.kc,p=t.W,o=b.Q;r.m();){n={}
 m=r.c
 m=m>=0?new A.K(a3+m,s.gu()):A.a3(A.bo())
@@ -45244,7 +45244,7 @@ s.e=s.b=null
 s.zv(this.b.b)},
 $S:0}
 A.G0.prototype={
-a1(a){var s,r,q,p,o,n,m=this,l=null,k=m.c,j=A.d5(k),i=A.rX(a),h=A.afj(a,i?460:400,24),g=t.p,f=A.a([B.Og,B.Oo,A.br(l,i?22:24,l)],g),e=m.y,d=e==null
+a1(a){var s,r,q,p,o,n,m=this,l=null,k=m.c,j=A.d5(k),i=A.rX(a),h=A.afj(a,i?460:400,24),g=t.p,f=A.a([B.Og,B.On,A.br(l,i?22:24,l)],g),e=m.y,d=e==null
 if(!d){s=m.z
 if(s==null)s="The game this device was in"
 B.b.t(f,A.a([A.au("Back to online game "+e,!0,l,B.k,!0,l,"person",m.Q,l,!0,!1,s),B.a8],g))}e=j==null
@@ -76639,8 +76639,8 @@ B.Oj=new A.ct("Join a game",null,B.a9,null,null,null,null)
 B.Ok=new A.ct("Waiting for the host to start the game.",null,B.aM,null,null,null,null)
 B.Ol=new A.ct("SOUND",null,B.hd,null,null,null,null)
 B.Om=new A.ct("Out",null,B.r,null,null,null,null)
-B.On=new A.ct("None yet. A game shows up here once its host chooses Play online in the menu.",null,B.P,null,null,null,null)
-B.Oo=new A.ct("Turn-based strategy for the whole table",null,B.P,B.at,null,null,null)
+B.On=new A.ct("Turn-based strategy for the whole family",null,B.P,B.at,null,null,null)
+B.Oo=new A.ct("None yet. A game shows up here once its host chooses Play online in the menu.",null,B.P,null,null,null,null)
 B.Op=new A.ct("MAP",null,B.hd,null,null,null,null)
 B.Oq=new A.ct("Saved games",null,B.a9,null,null,null,null)
 B.Or=new A.x9(null)

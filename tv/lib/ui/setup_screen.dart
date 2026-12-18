@@ -88,7 +88,7 @@ class TitleScreen extends StatelessWidget {
                 shadows: [Shadow(color: Color(0x5500171d), offset: Offset(0, 3), blurRadius: 12)],
               ),
             ),
-            const Text('Turn-based strategy for the whole table', textAlign: TextAlign.center, style: tMuted),
+            const Text('Turn-based strategy for the whole family', textAlign: TextAlign.center, style: tMuted),
             SizedBox(height: portrait ? 22 : 24),
             if (online != null) ...[
               TvButton(
