@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' hide Action;
 
 import '../engine/rules.dart';
 import '../engine/types.dart';
+import 'harbor.dart';
 import 'map_view.dart';
 import 'saves_screen.dart';
 import 'store.dart';
@@ -130,7 +131,7 @@ class TitleScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(colors: [Color(0xeb091d27), Color(0xc7091d27), Color(0x1a091d27)], stops: [0, .5, .8]),
                 ),
-                child: Image(image: AssetImage('assets/harbor.jpg'), fit: BoxFit.cover, alignment: Alignment(.8, 0), excludeFromSemantics: true),
+                child: Harbor(alignment: Alignment(.8, 0)),
               ),
             ),
           ),
@@ -159,7 +160,7 @@ class TitleScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00091d27), bg], stops: [.58, 1]),
                   ),
-                  child: Image(image: AssetImage('assets/harbor.jpg'), fit: BoxFit.cover, alignment: Alignment(.80, -.6), excludeFromSemantics: true),
+                  child: Harbor(alignment: Alignment(.8, -.6)),
                 ),
               ),
             ),

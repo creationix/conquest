@@ -60,7 +60,10 @@ dev_dependencies:
 flutter:
   assets:
     - assets/harbor.jpg
+    - assets/harbor_mask.png
     - assets/sounds/
+  shaders:
+    - shaders/harbor.frag
   # Roboto ships with the app, so a Mac shows the same type as the TV (Apache 2.0, assets/fonts/Roboto_LICENSE.txt).
   fonts:
     - family: Roboto
