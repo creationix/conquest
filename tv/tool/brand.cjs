@@ -8,39 +8,30 @@ sharp.concurrency(1);
 sharp.cache(false);
 process.chdir(path.resolve(__dirname, '..'));
 const res = 'android/app/src/main/res';
+// The icon is the game's four goods, as drawn in lib/ui/icons.dart and in
+// their colours there, two by two on the dark teal of the title screen.
+const goods = {
+  gold: ['#f5c542', 'M6.5 10.5h11l2.5 6.5h-16ZM2.7 6.3l1.4-1.4 2.6 2.6-1.4 1.4ZM21.3 6.3l-1.4-1.4-2.6 2.6 1.4 1.4ZM11 3h2v4h-2ZM2.5 20.5h19v1.5h-19Z'],
+  iron: ['#7fa8d8', 'M5 3h14v4h-4.5v10H19v4H5v-4h4.5V7H5Z'],
+  coal: ['#ff8a2a', 'M8.2 4.2a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8ZM16.6 9a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8ZM7 13.6a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8Z'],
+  timber: ['#79b85a', 'M12 1.8 18 9.4h-3l5.2 6.6h-6.2v5.4h-4v-5.4H3.8L9 9.4H6Z'],
+};
 const defs = `<defs>
-  <radialGradient id="sky" cx=".49" cy=".34" r=".74"><stop stop-color="#168f99"/><stop offset=".67" stop-color="#074259"/><stop offset="1" stop-color="#061d33"/></radialGradient>
-  <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff6bb"/><stop offset=".42" stop-color="#ffcc61"/><stop offset="1" stop-color="#f08a27"/></linearGradient>
-  <linearGradient id="silk" x2=".9" y2=".6"><stop stop-color="#ff9051"/><stop offset=".5" stop-color="#ff4d35"/><stop offset="1" stop-color="#c91c35"/></linearGradient>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#163848"/><stop offset="1" stop-color="#0a1f2b"/></linearGradient>
   <clipPath id="mac"><rect x="9" y="9" width="82" height="82" rx="18.5"/></clipPath>
+  <clipPath id="tile"><rect width="100" height="100" rx="22"/></clipPath>
 </defs>`;
-const sky = `<rect width="100" height="100" fill="url(#sky)"/>
-<circle cx="50" cy="50" r="40" fill="none" stroke="#58cfcb" opacity=".45" stroke-width=".7"/>
-<circle cx="50" cy="50" r="37" fill="none" stroke="#58cfcb" opacity=".25" stroke-width=".55"/>
-<path fill="#88eff1" d="M19 26l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM78 18l.9 2.4 2.5 1-2.5.9L78 25l-.9-2.7-2.5-.9 2.5-1z"/>
-<path d="M0 74l13-9 10 4 21-10 20 5 13-4 23 12v28H0z" fill="#062a40"/>
-<path d="M0 83q12-6 25-1t25 0 25 0 25 0v18H0z" fill="#086077"/>
-<path d="M0 87q12-6 25-1t25 0 25 0 25 0v14H0z" fill="#06273a"/>
-<path d="M30 83q10 4 20 0t20 0" stroke="#55e2d6" stroke-width="1.8" stroke-linecap="round" fill="none"/>`;
-const walls = 'M17 40h8v6h6v-6h7V28h7v6h10v-6h7v12h7v6h6v-6h8v15l-4 5 3 16H59V65a9 9 0 0 0-18 0v11H18l3-16-4-5Z';
-const flag = 'M49 10C57 5 61 16 75 10L70 18 76 22C63 29 59 17 49 23Z';
-const mark = `<g stroke-linejoin="round">
-<path d="M50 32V10" stroke="#052338" stroke-width="6"/>
-<path d="${flag}" fill="url(#silk)" stroke="#052338" stroke-width="2"/>
-<path d="M50 10C57 5 61 16 75 10Q63 17 58 13L50 12Z" fill="#ffb475"/>
-<path d="M50 32V9" stroke="#fff3b5" stroke-width="2.8" stroke-linecap="round"/>
-<path d="${walls}" transform="translate(0 1)" stroke="#031c30" stroke-width="5" fill="#052338"/>
-<path d="${walls}" fill="url(#gold)"/>
-<path fill="#bc5622" d="M21 60h14l3-5H17zm58 0H65l-3-5h21zM18 76l3-16h3l-2 16zm64 0-3-16h-3l2 16z"/>
-<path fill="#ffed96" d="M17 53h21v2H17zm45 0h21v2H62z"/>
-<path fill="url(#gold)" d="M35 76V52h4V40h22v12h4v24h-6V65a9 9 0 0 0-18 0v11z"/>
-<path d="M35 76V52h4V40M65 76V52h-4V40" stroke="#b55720" stroke-width="2.25" fill="none"/>
-<path d="M39 76V65a11 11 0 0 1 22 0v11" fill="none" stroke="#ffe49b" stroke-width="2"/>
-<path fill="#072b40" d="M47 49v-6a3 3 0 0 1 6 0v6zM26 70v-4a2 2 0 0 1 4 0v4zm44 0v-4a2 2 0 0 1 4 0v4z"/>
-</g>`;
-const mono = `<path fill="white" d="${walls}M48 30V10H52V30Z${flag}"/>`;
+const sky = `<rect width="100" height="100" fill="url(#sky)"/>`;
+// The four goods in their colours (or all in one), 36 wide in a 100 box.
+const mark = (fill) => Object.entries(goods).map(([, [color, d]], i) =>
+  `<path fill="${fill || color}" transform="translate(${i % 2 ? 54 : 10} ${i < 2 ? 10 : 54}) scale(1.5)" d="${d}"/>`).join('');
+const icon = sky + mark();
+const mono = mark('white');
+// "Conquest" in assets/fonts/Gelasio-Medium.ttf, 1 unit to the em, from
+// uv run --with fonttools python tool/word_path.py assets/fonts/Gelasio-Medium.ttf Conquest -0.04
+const word = 'M0.3799 0.01465Q0.3184 0.01465 0.2568 -0.003174Q0.1953 -0.021 0.1445 -0.06201Q0.09375 -0.103 0.06323 -0.1724Q0.03271 -0.2417 0.03271 -0.3447Q0.03271 -0.4414 0.06421 -0.5105Q0.0957 -0.5796 0.1462 -0.623Q0.1968 -0.6665 0.2556 -0.687Q0.3145 -0.7075 0.3696 -0.7075Q0.437 -0.7075 0.4807 -0.6995Q0.5244 -0.6914 0.5513 -0.6812Q0.5781 -0.6709 0.5947 -0.6646L0.605 -0.5112Q0.606 -0.5029 0.5962 -0.4973Q0.5864 -0.4917 0.5806 -0.4917Q0.5791 -0.4917 0.5779 -0.4915Q0.5767 -0.4912 0.5747 -0.4912Q0.5679 -0.4912 0.5615 -0.4944Q0.5552 -0.4976 0.5537 -0.5054Q0.5435 -0.5464 0.5215 -0.5818Q0.4995 -0.6172 0.4622 -0.6389Q0.4248 -0.6606 0.3687 -0.6606Q0.3374 -0.6606 0.303 -0.6506Q0.2686 -0.6406 0.2385 -0.6094Q0.2085 -0.5781 0.1895 -0.5149Q0.1704 -0.4517 0.1704 -0.3447Q0.1704 -0.2432 0.1917 -0.1812Q0.2129 -0.1191 0.2456 -0.08667Q0.2783 -0.0542 0.3142 -0.04297Q0.3501 -0.03174 0.3794 -0.03174Q0.4336 -0.03174 0.4695 -0.05347Q0.5054 -0.0752 0.5261 -0.1113Q0.5469 -0.1475 0.5547 -0.1899Q0.5566 -0.1997 0.5613 -0.2029Q0.5659 -0.2061 0.5737 -0.2061Q0.5796 -0.2061 0.592 -0.2019Q0.6045 -0.1978 0.6045 -0.1895L0.5894 -0.05273Q0.5889 -0.0459 0.5613 -0.02954Q0.5337 -0.01318 0.4868 0.0007324Q0.4399 0.01465 0.3799 0.01465ZM0.6534 -0.2402Q0.6534 -0.313 0.6829 -0.3708Q0.7124 -0.4287 0.7669 -0.4619Q0.8213 -0.4951 0.897 -0.4951Q0.9722 -0.4951 1.026 -0.4619Q1.079 -0.4287 1.107 -0.3708Q1.135 -0.313 1.135 -0.2402Q1.135 -0.1675 1.106 -0.1099Q1.078 -0.05225 1.023 -0.01904Q0.9688 0.01416 0.8936 0.01416Q0.8179 0.01416 0.7642 -0.01904Q0.7105 -0.05225 0.6819 -0.1099Q0.6534 -0.1675 0.6534 -0.2402ZM0.7705 -0.2402Q0.7705 -0.1421 0.7967 -0.08716Q0.8228 -0.03223 0.8951 -0.03223Q0.9668 -0.03223 0.992 -0.08716Q1.017 -0.1421 1.017 -0.2402Q1.017 -0.3384 0.991 -0.3933Q0.9649 -0.4482 0.8931 -0.4482Q0.8208 -0.4482 0.7957 -0.3931Q0.7705 -0.3379 0.7705 -0.2402ZM1.183 0Q1.175 0 1.171 -0.007324Q1.167 -0.01465 1.167 -0.02002Q1.167 -0.03613 1.183 -0.03809Q1.201 -0.04053 1.22 -0.04688Q1.238 -0.05322 1.238 -0.06934V-0.3799Q1.238 -0.4102 1.225 -0.4214Q1.212 -0.4326 1.195 -0.4348Q1.178 -0.437 1.166 -0.4404Q1.161 -0.4429 1.157 -0.4468Q1.154 -0.4507 1.154 -0.46Q1.154 -0.4658 1.157 -0.4736Q1.16 -0.4814 1.166 -0.4819Q1.217 -0.4849 1.258 -0.4858Q1.3 -0.4868 1.322 -0.4868Q1.326 -0.4868 1.331 -0.4829Q1.336 -0.479 1.337 -0.4673V-0.4126Q1.345 -0.4219 1.373 -0.4417Q1.4 -0.4614 1.44 -0.4783Q1.48 -0.4951 1.525 -0.4951Q1.559 -0.4951 1.587 -0.4856Q1.616 -0.4761 1.633 -0.449Q1.65 -0.4219 1.65 -0.3696V-0.08545Q1.65 -0.06201 1.661 -0.05273Q1.673 -0.04346 1.688 -0.04175Q1.704 -0.04004 1.716 -0.03809Q1.724 -0.03711 1.728 -0.03394Q1.732 -0.03076 1.732 -0.02002Q1.732 -0.01465 1.728 -0.007324Q1.724 0 1.715 0H1.497Q1.489 0 1.485 -0.007324Q1.481 -0.01465 1.481 -0.02002Q1.481 -0.02783 1.483 -0.03271Q1.486 -0.0376 1.496 -0.03809Q1.511 -0.03906 1.529 -0.04736Q1.546 -0.05566 1.546 -0.06934V-0.3804Q1.546 -0.3896 1.543 -0.4023Q1.54 -0.415 1.526 -0.4248Q1.513 -0.4346 1.484 -0.4346Q1.455 -0.4346 1.427 -0.4246Q1.399 -0.4146 1.377 -0.4004Q1.355 -0.3862 1.341 -0.3735V-0.08545Q1.341 -0.0542 1.359 -0.04712Q1.377 -0.04004 1.395 -0.03809Q1.405 -0.03711 1.409 -0.03418Q1.413 -0.03125 1.413 -0.02002Q1.413 -0.01465 1.409 -0.007324Q1.404 0 1.396 0ZM2.024 0.2168Q2.015 0.2168 2.011 0.2095Q2.007 0.2021 2.007 0.1968Q2.007 0.1807 2.023 0.1787Q2.041 0.1772 2.059 0.1741Q2.078 0.1709 2.09 0.1646Q2.102 0.1582 2.102 0.1475V0.01172L2.107 -0.05176Q2.081 -0.02148 2.04 -0.003418Q1.999 0.01465 1.962 0.01465Q1.884 0.01465 1.837 -0.02148Q1.79 -0.05762 1.769 -0.1157Q1.748 -0.1738 1.748 -0.2397Q1.748 -0.3057 1.772 -0.364Q1.797 -0.4224 1.847 -0.4587Q1.897 -0.4951 1.975 -0.4951Q2.023 -0.4951 2.061 -0.4839Q2.098 -0.4727 2.119 -0.4478Q2.131 -0.4556 2.143 -0.4646Q2.154 -0.4736 2.165 -0.4805Q2.171 -0.4834 2.176 -0.4863Q2.182 -0.4893 2.188 -0.4893Q2.197 -0.4893 2.201 -0.4854Q2.205 -0.4814 2.205 -0.4736V0.1313Q2.205 0.1523 2.214 0.1619Q2.224 0.1714 2.238 0.1743Q2.252 0.1772 2.264 0.1787Q2.275 0.1797 2.278 0.1826Q2.282 0.1855 2.282 0.1968Q2.282 0.2021 2.278 0.2095Q2.274 0.2168 2.265 0.2168ZM1.999 -0.03662Q2.026 -0.03662 2.056 -0.05127Q2.087 -0.06592 2.102 -0.0874V-0.3975Q2.09 -0.4209 2.063 -0.4341Q2.036 -0.4473 1.999 -0.4473Q1.945 -0.4473 1.916 -0.4199Q1.886 -0.3926 1.875 -0.3457Q1.864 -0.2988 1.864 -0.2397Q1.864 -0.1821 1.876 -0.1362Q1.887 -0.09033 1.917 -0.06348Q1.946 -0.03662 1.999 -0.03662ZM2.481 0.01318Q2.444 0.01318 2.411 0.002197Q2.378 -0.008789 2.357 -0.04004Q2.337 -0.07129 2.337 -0.1318V-0.397Q2.337 -0.418 2.327 -0.4275Q2.318 -0.437 2.305 -0.4402Q2.292 -0.4434 2.279 -0.4443Q2.269 -0.4453 2.266 -0.4485Q2.262 -0.4517 2.262 -0.4624Q2.262 -0.4678 2.266 -0.4751Q2.271 -0.4824 2.278 -0.4824H2.422Q2.44 -0.4824 2.44 -0.4648V-0.1367Q2.44 -0.1206 2.444 -0.1021Q2.448 -0.0835 2.461 -0.07007Q2.474 -0.05664 2.502 -0.05664Q2.549 -0.05664 2.58 -0.07007Q2.61 -0.0835 2.634 -0.1089V-0.397Q2.634 -0.418 2.622 -0.4272Q2.611 -0.4365 2.594 -0.4397Q2.577 -0.4429 2.561 -0.4443Q2.55 -0.4453 2.547 -0.4485Q2.543 -0.4517 2.543 -0.4624Q2.543 -0.4678 2.548 -0.4751Q2.552 -0.4824 2.56 -0.4824H2.718Q2.736 -0.4824 2.736 -0.4648V-0.1035Q2.736 -0.06836 2.743 -0.05713Q2.749 -0.0459 2.757 -0.0459Q2.764 -0.0459 2.769 -0.04663Q2.775 -0.04736 2.78 -0.0498Q2.789 -0.05225 2.794 -0.04321Q2.8 -0.03418 2.8 -0.02588Q2.8 -0.02051 2.797 -0.01807Q2.791 -0.01221 2.764 0Q2.738 0.01221 2.694 0.01221Q2.675 0.01221 2.663 0.00293Q2.651 -0.006348 2.644 -0.02368Q2.637 -0.04102 2.635 -0.06543Q2.626 -0.04883 2.601 -0.03027Q2.577 -0.01172 2.546 0.0007324Q2.514 0.01318 2.481 0.01318ZM3.063 0.01416Q2.945 0.01416 2.885 -0.05396Q2.826 -0.1221 2.826 -0.2441Q2.826 -0.3257 2.858 -0.3816Q2.89 -0.4375 2.943 -0.4663Q2.995 -0.4951 3.056 -0.4951Q3.12 -0.4951 3.161 -0.4741Q3.201 -0.4531 3.223 -0.4155Q3.245 -0.3779 3.254 -0.3271Q3.257 -0.3086 3.258 -0.2881Q3.259 -0.2676 3.259 -0.2461H2.943Q2.943 -0.1694 2.964 -0.124Q2.985 -0.07861 3.016 -0.05908Q3.047 -0.03955 3.08 -0.03955Q3.118 -0.03955 3.149 -0.05542Q3.18 -0.07129 3.197 -0.1016Q3.198 -0.1045 3.2 -0.1074Q3.202 -0.1104 3.207 -0.1094L3.231 -0.09814Q3.236 -0.09619 3.236 -0.09229Q3.236 -0.09033 3.235 -0.08813Q3.234 -0.08594 3.233 -0.08447Q3.211 -0.0415 3.169 -0.01367Q3.128 0.01416 3.063 0.01416ZM2.944 -0.2886 3.141 -0.291Q3.141 -0.376 3.117 -0.4126Q3.093 -0.4492 3.056 -0.4492Q3.023 -0.4492 2.999 -0.437Q2.975 -0.4248 2.961 -0.3904Q2.947 -0.356 2.944 -0.2886ZM3.474 0.01367Q3.434 0.01367 3.41 0.005615Q3.387 -0.002441 3.373 -0.006836Q3.355 -0.0127 3.347 -0.0127Q3.339 -0.0127 3.335 -0.0105Q3.331 -0.008301 3.327 -0.005859Q3.323 -0.003418 3.315 -0.003418Q3.306 -0.003418 3.3 -0.007812Q3.294 -0.01221 3.294 -0.01953Q3.294 -0.0332 3.293 -0.05225Q3.292 -0.07129 3.291 -0.09106Q3.29 -0.1108 3.289 -0.1279Q3.288 -0.145 3.288 -0.1553Q3.288 -0.1665 3.293 -0.1714Q3.299 -0.1763 3.306 -0.1763Q3.321 -0.1763 3.323 -0.1655Q3.326 -0.1548 3.331 -0.1392Q3.336 -0.1235 3.353 -0.09033Q3.365 -0.06934 3.384 -0.05518Q3.402 -0.04102 3.424 -0.03442Q3.446 -0.02783 3.468 -0.02783Q3.51 -0.02783 3.538 -0.04492Q3.567 -0.06201 3.567 -0.09521Q3.567 -0.1235 3.548 -0.1416Q3.53 -0.1597 3.5 -0.1741Q3.469 -0.1885 3.434 -0.2046Q3.402 -0.2202 3.373 -0.2397Q3.343 -0.2593 3.325 -0.2886Q3.307 -0.3179 3.307 -0.3613Q3.307 -0.4048 3.333 -0.4346Q3.359 -0.4644 3.398 -0.4797Q3.437 -0.4951 3.476 -0.4951Q3.523 -0.4951 3.546 -0.4849Q3.569 -0.4746 3.581 -0.4746Q3.592 -0.4746 3.593 -0.4802Q3.595 -0.4858 3.598 -0.4907Q3.601 -0.4961 3.606 -0.4985Q3.611 -0.501 3.615 -0.501Q3.622 -0.501 3.628 -0.4966Q3.634 -0.4922 3.634 -0.4839Q3.634 -0.4795 3.633 -0.4609Q3.632 -0.4424 3.632 -0.4204Q3.632 -0.3989 3.634 -0.3843Q3.635 -0.3696 3.635 -0.3618Q3.635 -0.3506 3.63 -0.3464Q3.625 -0.3423 3.619 -0.3423Q3.606 -0.3423 3.603 -0.3501Q3.595 -0.3701 3.582 -0.394Q3.569 -0.418 3.545 -0.4355Q3.521 -0.4531 3.479 -0.4531Q3.454 -0.4531 3.436 -0.4458Q3.418 -0.4385 3.408 -0.4246Q3.399 -0.4106 3.399 -0.3901Q3.399 -0.3569 3.432 -0.335Q3.466 -0.313 3.514 -0.291Q3.553 -0.2734 3.588 -0.2532Q3.623 -0.2329 3.645 -0.2056Q3.667 -0.1782 3.667 -0.1377Q3.667 -0.06885 3.616 -0.02759Q3.566 0.01367 3.474 0.01367ZM3.873 0.01465Q3.83 0.01465 3.801 0.002197Q3.772 -0.01025 3.758 -0.0376Q3.743 -0.06494 3.743 -0.1089V-0.4409H3.688Q3.682 -0.4414 3.679 -0.447Q3.676 -0.4526 3.676 -0.4585Q3.676 -0.479 3.689 -0.4795Q3.722 -0.4839 3.744 -0.4976Q3.765 -0.5112 3.779 -0.5403Q3.793 -0.5693 3.804 -0.6191Q3.805 -0.6265 3.811 -0.6292Q3.817 -0.6318 3.828 -0.6318Q3.84 -0.6318 3.843 -0.6289Q3.846 -0.626 3.846 -0.6191V-0.4854H3.984Q3.99 -0.4849 3.992 -0.4797Q3.995 -0.4746 3.995 -0.4688Q3.995 -0.4575 3.991 -0.4492Q3.987 -0.4409 3.982 -0.4409H3.846V-0.146Q3.846 -0.1045 3.854 -0.08276Q3.862 -0.06104 3.874 -0.05298Q3.886 -0.04492 3.899 -0.04492Q3.929 -0.04492 3.95 -0.05151Q3.97 -0.05811 3.988 -0.06982Q3.993 -0.07324 3.998 -0.06616Q4.003 -0.05908 4.006 -0.05029Q4.009 -0.0415 4.005 -0.03857Q3.994 -0.02881 3.973 -0.01636Q3.952 -0.003906 3.925 0.005371Q3.899 0.01465 3.873 0.01465Z';
 const center = (scale, body) => `<g transform="translate(50 50) scale(${scale}) translate(-50 -50)">${body}</g>`;
-const mac = `<rect x="9" y="10.5" width="82" height="82" rx="18.5" fill="#000" opacity=".22"/><g clip-path="url(#mac)">${center(.82,sky+mark)}</g><rect x="9.5" y="9.5" width="81" height="81" rx="18" fill="none" stroke="#fff" stroke-opacity=".22"/>`;
+const mac = `<rect x="9" y="10.5" width="82" height="82" rx="18.5" fill="#000" opacity=".22"/><g clip-path="url(#mac)">${center(.82, icon)}</g><rect x="9.5" y="9.5" width="81" height="81" rx="18" fill="none" stroke="#fff" stroke-opacity=".22"/>`;
 async function render(file, width, body, height=width, alpha=false) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${100*width/height} 100">${defs}${body}</svg>`;
   const output=sharp(Buffer.from(svg));
@@ -55,24 +46,37 @@ async function main() {
     const dir = platform+'/Runner/Assets.xcassets/AppIcon.appiconset';
     for (const i of JSON.parse(fs.readFileSync(dir+'/Contents.json')).images) {
       const px = parseFloat(i.size)*parseFloat(i.scale);
-      await render(dir+'/'+i.filename, px, platform==='ios'?sky+mark:mac,px,platform==='macos');
+      await render(dir+'/'+i.filename, px, platform==='ios'?icon:mac,px,platform==='macos');
     }
   }
-  for (const n of [1,2,3]) await render('ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage'+(n===1?'':'@'+n+'x')+'.png',112*n,mark,112*n,true);
+  for (const n of [1,2,3]) await render('ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage'+(n===1?'':'@'+n+'x')+'.png',112*n,`<g clip-path="url(#tile)">${icon}</g>`,112*n,true);
   for (const dir of ['web/icons','../site/icons']) {
-    for (const n of [32,192,512,180]) await render(dir+'/'+(n===180?'apple-touch-icon':'icon-'+n)+'.png', n, sky+mark);
-    await render(dir+'/maskable.png',512,sky+center(.86,mark));
+    for (const n of [32,192,512,180]) await render(dir+'/'+(n===180?'apple-touch-icon':'icon-'+n)+'.png', n, icon);
+    await render(dir+'/maskable.png',512,sky+center(.8,mark()));
   }
+  // favicon.ico for browsers that ask for it by default: 16, 32 and 48 px PNGs.
+  const sizes=[16,32,48], pngs=[];
+  for (const n of sizes) { await render(path.join(require('os').tmpdir(),'conquest-favicon.png'),n,icon); pngs.push(fs.readFileSync(path.join(require('os').tmpdir(),'conquest-favicon.png'))); }
+  fs.rmSync(path.join(require('os').tmpdir(),'conquest-favicon.png'));
+  const head=Buffer.alloc(6+16*sizes.length);
+  head.writeUInt16LE(1,2); head.writeUInt16LE(sizes.length,4);
+  let at=head.length;
+  sizes.forEach((n,i)=>{ const e=6+16*i; head[e]=n; head[e+1]=n; head.writeUInt16LE(1,e+4); head.writeUInt16LE(32,e+6); head.writeUInt32LE(pngs[i].length,e+8); head.writeUInt32LE(at,e+12); at+=pngs[i].length; });
+  fs.writeFileSync('../site/favicon.ico',Buffer.concat([head,...pngs]));
+  // Android masks and moves the two adaptive layers: the goods stay inside
+  // the circle every mask keeps.
   for(const [name,scale] of Object.entries({mdpi:1,hdpi:1.5,xhdpi:2,xxhdpi:3,xxxhdpi:4})){
     const n=108*scale;
     await render(res+'/mipmap-'+name+'/ic_launcher.png',48*scale,mac,48*scale,true);
-    await render(res+'/drawable-'+name+'/conquest_foreground.png',n,center(.73,mark),n,true);
-    await render(res+'/drawable-'+name+'/conquest_mono.png',n,center(.73,mono),n,true);
+    await render(res+'/drawable-'+name+'/conquest_foreground.png',n,center(.56,mark()),n,true);
+    await render(res+'/drawable-'+name+'/conquest_mono.png',n,center(.56,mono),n,true);
   }
-  await render(res+'/drawable-nodpi/conquest_sky.png',432,center(.74,sky).replace('<rect width="100" height="100"', '<rect x="-20" y="-20" width="140" height="140"'));
-  const banner = `<rect width="178" height="100" fill="#082a39"/><g transform="translate(3 20) scale(.62)">${mark}</g>
-    <text x="66" y="54" font-family="Helvetica Neue,Arial,sans-serif" font-size="22" font-weight="900" fill="#fff3d9">Conquest</text>
-    <text x="67" y="67" font-family="Arial,sans-serif" font-size="6.2" font-weight="bold" letter-spacing=".75" fill="#ffc365">LAND, WEALTH &amp; WAR</text>`;
+  await render(res+'/drawable-nodpi/conquest_sky.png',432,sky);
+  // The icon beside the name as on the title screen, in Gelasio as outlines
+  // so it renders the same anywhere.
+  const banner = `<rect width="178" height="100" fill="#0a1f2b"/><g transform="translate(14 22) scale(.56)"><g clip-path="url(#tile)">${icon}</g></g>
+    <path fill="#fff3d9" transform="translate(82 59) scale(21.5)" d="${word}"/>`;
   await render(res+'/drawable-xhdpi/banner.png',640,banner,360);
 }
-main().catch(e=>{console.error(e);process.exitCode=1});
+module.exports = {defs, icon, mark, mono, center, mac, render};
+if (require.main === module) main().catch(e=>{console.error(e);process.exitCode=1});
