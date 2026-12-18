@@ -10,7 +10,7 @@ global w: [*]mut i32 = arena as [*]mut i32
 // Word 14 is the barren kind for polish, and the job for fleet. The result
 // goes in out, words 16..22. Seats and standings hold one word per lord.
 type Out = (target: i32, mode: i32, src: i32, via: i32, gear: i32, rider: i32, sea: i32)
-type Board = (count: u32, players: u32, seats: [7]i32, chance: i32, me: i32, follow: i32,
+type Board = (count: u32, players: u32#8, seats: [7]i32, chance: i32, me: i32, follow: i32,
   leader: i32, level: i32, job: i32, end: i32, out: Out, skill: i32, ahead: [7]i32, seas: u32)
 global board: *mut Board = arena as *mut Board
 // Seat q is 0 for eliminated, 1 for human, 2 for computer, or for polish
@@ -241,8 +241,10 @@ type Features = (lands: i32, cities: i32, gear: i32, horses: i32, boats: i32, ca
 func lords() -> [*]mut Features => view(Features, w + features_at)
 
 func features() {
+  // Board.players is a u32#8, but range fills ignore that until encantis
+  // #620 is fixed: & 7 drops their overflow checks meanwhile.
   let all = lords()
-  all[..board.players] = (0, 0, 0, 0, 0, 0, [0, 0, 0, 0], 0, 0, 0, 0, 0, 0)
+  all[..board.players & 7] = (0, 0, 0, 0, 0, 0, [0, 0, 0, 0], 0, 0, 0, 0, 0, 0)
   for i in board.count {
     let t = i as i32
     let l = land(t)
@@ -674,8 +676,9 @@ func consider(t: i32, a: i32, d: i32, m: Move) {
 data scores: [*]mut i32 = mut [0:i32; 7]
 func standings() {
   let ahead = (&board.ahead) as [*]mut i32
-  scores[..board.players] = 0
-  ahead[..board.players] = 0
+  let n = board.players & 7
+  scores[..n] = 0
+  ahead[..n] = 0
   for i in board.count {
     let l = land(i as i32)
     let p = l.owner
