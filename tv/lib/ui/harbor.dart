@@ -20,6 +20,10 @@ class Harbor extends StatefulWidget {
   final Alignment alignment;
   const Harbor({super.key, this.alignment = Alignment.center});
 
+  /// Off in tests, whose screenshots need the still picture: the shader loads
+  /// on its own time and moves with the clock.
+  static var animate = true;
+
   @override
   State<Harbor> createState() => _HarborState();
 }
@@ -61,6 +65,7 @@ class _HarborState extends State<Harbor> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    if (!Harbor.animate) return;
     _Scene.load().then((scene) {
       if (!mounted || scene == null) return;
       setState(() {

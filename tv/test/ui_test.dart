@@ -12,6 +12,7 @@ import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
 import 'package:conquest_tv/main.dart';
 import 'package:conquest_tv/ui/game_screen.dart';
+import 'package:conquest_tv/ui/harbor.dart';
 import 'package:conquest_tv/ui/map_view.dart' show MapView, harvestSteps, harvestStepMs;
 import 'package:conquest_tv/ui/session.dart';
 import 'package:conquest_tv/ui/setup_screen.dart' show TitleScreen;
@@ -104,6 +105,7 @@ Widget gameApp(Session session) => WidgetsApp(
 
 void main() {
   setUpAll(loadFonts);
+  Harbor.animate = false;
   setUp(() async {
     seedRandom = Random(7);
     SharedPreferences.setMockInitialValues({});
@@ -498,7 +500,7 @@ void main() {
     await settle(tester, 4500);
   });
 
-  testWidgets('leaving a game keeps it as a draft; a new game asks about the draft', (tester) async {
+  testWidgets('every game is kept; saved games are continued, renamed and deleted', (tester) async {
     tvScreen(tester);
     await tester.pumpWidget(const ConquestApp());
     await settle(tester);
@@ -518,58 +520,40 @@ void main() {
       await settle(tester);
     }
 
-    // A first game, left: straight to the title, kept as a draft to continue.
+    // A first game, left: straight to the title, kept to continue.
     await key(tester, LogicalKeyboardKey.select); // New game
     await settle(tester);
     await startGame();
     await leaveGame();
-    final draft = Store.games().single;
-    expect(draft.named, isFalse);
-    expect(find.text('Continue "${draft.name}"'), findsOneWidget);
+    final first = Store.games().single;
+    expect(find.text('Continue "${first.name}"'), findsOneWidget);
 
-    // A second game asks about the draft first: saved under the name offered.
-    await key(tester, LogicalKeyboardKey.arrowDown); // New game
+    // A second game starts without a question, and both are kept.
+    await key(tester, LogicalKeyboardKey.arrowDown, 2); // New game
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
-    expect(find.text('Save the game in progress first?'), findsOneWidget);
-    await key(tester, LogicalKeyboardKey.select); // Save as "..."
-    await settle(tester);
-    final first = Store.games().single;
-    expect(first.named, isTrue);
+    expect(find.text('Start the game'), findsOneWidget);
     await startGame();
     await leaveGame();
     expect(Store.games(), hasLength(2));
     expect(find.text('Saved games (2)'), findsOneWidget);
+    await tester.runAsync(() => precacheImage(const AssetImage('assets/harbor.jpg'), tester.element(find.byType(TitleScreen))));
+    await settle(tester);
     await shot('saves-2-title');
 
-    // A third game asks about the second; discarding it needs a yes.
-    await key(tester, LogicalKeyboardKey.arrowDown, 2); // New game
+    // Edit the first: another made-up name, then one typed by hand.
+    await key(tester, LogicalKeyboardKey.arrowDown); // Saved games (2)
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
-    expect(find.text('Save the game in progress first?'), findsOneWidget);
-    await shot('saves-3-replacing');
-    await key(tester, LogicalKeyboardKey.arrowDown, 2); // Discard it
-    await key(tester, LogicalKeyboardKey.select);
+    await tester.tap(find.widgetWithText(TvButton, 'Edit').last);
     await settle(tester);
-    expect(find.textContaining('Discard this game?'), findsOneWidget);
-    await key(tester, LogicalKeyboardKey.arrowDown); // past "Keep it"
-    await key(tester, LogicalKeyboardKey.select);
+    await shot('saves-3-edit');
+    await key(tester, LogicalKeyboardKey.select); // Suggest another name
     await settle(tester);
-    expect(Store.games(), [isA<SavedGame>().having((g) => g.id, 'id', first.id)]);
-
-    // Back on the title (Back from setup): a new game, left, then named by hand
-    // when the next one asks about it.
-    await key(tester, LogicalKeyboardKey.escape);
-    await settle(tester);
-    await key(tester, LogicalKeyboardKey.arrowDown); // New game (asks nothing: the first is saved)
-    await key(tester, LogicalKeyboardKey.select);
-    await settle(tester);
-    await startGame();
-    await leaveGame();
-    await key(tester, LogicalKeyboardKey.arrowDown, 2); // New game
-    await key(tester, LogicalKeyboardKey.select);
-    await settle(tester);
-    await key(tester, LogicalKeyboardKey.arrowDown); // Save with another name
+    final suggested = Store.games().firstWhere((g) => g.id == first.id).name;
+    expect(suggested, isNot(first.name));
+    expect(find.text(suggested), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.arrowDown); // Type a name
     await key(tester, LogicalKeyboardKey.select);
     await settle(tester);
     await tester.enterText(find.byType(EditableText), 'Test night');
@@ -577,12 +561,21 @@ void main() {
     await shot('saves-4-naming');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
-    expect(Store.games().map((g) => g.name), contains('Test night'));
-    await key(tester, LogicalKeyboardKey.escape); // Back from setup
-    await settle(tester);
-    await key(tester, LogicalKeyboardKey.arrowDown); // Saved games (2)
-    await key(tester, LogicalKeyboardKey.select);
+    expect(Store.games().firstWhere((g) => g.id == first.id).name, 'Test night');
+
+    // Back on the list, the second is deleted, after a yes.
+    await key(tester, LogicalKeyboardKey.escape);
     await settle(tester);
     await shot('saves-5-list');
+    await tester.tap(find.widgetWithText(TvButton, 'Edit').first);
+    await settle(tester);
+    await tester.tap(find.widgetWithText(TvButton, 'Delete this game'));
+    await settle(tester);
+    expect(find.textContaining('Delete "'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.arrowDown); // past "Keep it"
+    await key(tester, LogicalKeyboardKey.select);
+    await settle(tester);
+    expect(Store.games(), [isA<SavedGame>().having((g) => g.id, 'id', first.id)]);
+    expect(find.text('Test night'), findsOneWidget);
   });
 }

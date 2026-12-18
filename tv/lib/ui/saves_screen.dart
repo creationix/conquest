@@ -1,15 +1,20 @@
-// Saving a game under a name, and the list of saved games.
+// The list of saved games, where they are continued, renamed and deleted.
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'setup_screen.dart' show levelNames;
 import 'store.dart';
 import 'widgets.dart';
 
-/// "2 people · Year 4 · Played yesterday", and whether it's saved.
+/// "Intermediate · Domination · 2 people · Year 4 · Played yesterday".
 String describeGame(SavedGame g) {
   final people = g.humans.length == 1 ? '1 person' : '${g.humans.length} people';
-  return '$people · Year ${g.year} · Played ${playedWhen(g.played)}${g.named ? '' : ' · Not saved'}';
+  final mode = [
+    ?levelNames[g.level],
+    if (g.citiesToWin case final c?) c == 0 ? 'Domination' : '$c cities',
+  ];
+  return [...mode, people, 'Year ${g.year}', 'Played ${playedWhen(g.played)}'].join(' · ');
 }
 
 String playedWhen(int ms, {DateTime? now}) {
@@ -35,100 +40,6 @@ Widget _page(List<Widget> children, {double width = 460}) => Builder(
 );
 
 const _gap = SizedBox(height: 12);
-
-/// Asks whether to save a game that isn't saved yet: under the name offered,
-/// under another, or not; [other] is the way out that doesn't save.
-class SavePrompt extends StatefulWidget {
-  final SavedGame game;
-  final String title;
-  final void Function(String name) onSave;
-  final String otherLabel;
-  final VoidCallback onOther;
-
-  /// Asked before [onOther], when it throws the game away.
-  final String? confirmOther;
-  final String backLabel;
-  final VoidCallback onBack;
-  const SavePrompt({
-    super.key,
-    required this.game,
-    required this.title,
-    required this.onSave,
-    required this.otherLabel,
-    required this.onOther,
-    this.confirmOther,
-    required this.backLabel,
-    required this.onBack,
-  });
-  @override
-  State<SavePrompt> createState() => SavePromptState();
-}
-
-class SavePromptState extends State<SavePrompt> {
-  var _editing = false, _confirming = false;
-  late final _name = TextEditingController(text: widget.game.name);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  /// The remote's Back: out of naming or confirming first; false when there
-  /// is nothing to step back from here.
-  bool back() {
-    if (!_editing && !_confirming) return false;
-    setState(() => _editing = _confirming = false);
-    return true;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final g = widget.game;
-    if (_editing) {
-      return _page([
-        const Text('Name this game', style: tTitle),
-        const SizedBox(height: 14),
-        NameField(controller: _name, onSubmitted: widget.onSave),
-        const SizedBox(height: 8),
-        const Text('Press OK on the keyboard when it is done.', style: tSmall),
-        _gap,
-        TvButton('Save', primary: true, onPressed: () => widget.onSave(_name.text)),
-        _gap,
-        TvButton('Back', onPressed: back),
-      ]);
-    }
-    if (_confirming) {
-      return _page([
-        Text(widget.confirmOther!, style: tTitle),
-        const SizedBox(height: 6),
-        Text(describeGame(g), style: tMuted),
-        const SizedBox(height: 18),
-        TvButton('Keep it', primary: true, autofocus: true, onPressed: back),
-        _gap,
-        TvButton(widget.otherLabel, onPressed: widget.onOther),
-      ]);
-    }
-    return _page([
-      Text(widget.title, style: tTitle),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          for (final c in humanDots(g)) ...[Dot(c), const SizedBox(width: 6)],
-          Expanded(child: Text(describeGame(g).replaceAll(' · Not saved', ''), style: tMuted)),
-        ],
-      ),
-      const SizedBox(height: 18),
-      TvButton('Save as "${g.name}"', primary: true, autofocus: true, onPressed: () => widget.onSave(g.name)),
-      _gap,
-      TvButton('Save with another name', onPressed: () => setState(() => _editing = true)),
-      _gap,
-      TvButton(widget.otherLabel, onPressed: widget.confirmOther == null ? widget.onOther : () => setState(() => _confirming = true)),
-      _gap,
-      TvButton(widget.backLabel, onPressed: widget.onBack),
-    ]);
-  }
-}
 
 /// A one-line text field that takes typing, even though the app's own keys
 /// (WASD to move, Backspace for Back) would otherwise catch some of it.
@@ -191,7 +102,8 @@ class _NameFieldState extends State<NameField> {
   );
 }
 
-/// Every saved game, most recently played first: choose one to play it.
+/// Every saved game, most recently played first: choose one to play it, or
+/// edit it to rename or delete it.
 class SavedGamesScreen extends StatefulWidget {
   final void Function(SavedGame) onOpen;
   final VoidCallback onBack;
@@ -201,18 +113,72 @@ class SavedGamesScreen extends StatefulWidget {
 }
 
 class SavedGamesScreenState extends State<SavedGamesScreen> {
-  SavedGame? _deleting;
+  /// The game being edited, and whether its name is being typed or its
+  /// deletion confirmed.
+  String? _editing;
+  var _typing = false, _deleting = false;
 
+  /// The last made-up name offered, so each press offers the next.
+  var _variant = 0;
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  /// The remote's Back: one step out; false on the list itself.
   bool back() {
-    if (_deleting == null) return false;
-    setState(() => _deleting = null);
+    if (_editing == null) return false;
+    setState(() {
+      if (_typing || _deleting) {
+        _typing = _deleting = false;
+      } else {
+        _editing = null;
+      }
+    });
     return true;
   }
+
+  void _rename(String name) {
+    Store.renameGame(_editing!, name);
+    setState(() => _typing = false);
+  }
+
+  Widget _heading(SavedGame g) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(g.name, style: tTitle),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          for (final c in humanDots(g)) ...[Dot(c), const SizedBox(width: 6)],
+          Expanded(child: Text(describeGame(g), style: tMuted)),
+        ],
+      ),
+      const SizedBox(height: 18),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     final games = Store.games();
-    if (_deleting case final g?) {
+    final g = games.where((g) => g.id == _editing).firstOrNull;
+    if (g != null && _typing) {
+      return _page([
+        const Text('Name this game', style: tTitle),
+        const SizedBox(height: 14),
+        NameField(controller: _name, onSubmitted: _rename),
+        const SizedBox(height: 8),
+        const Text('Press OK on the keyboard when it is done.', style: tSmall),
+        _gap,
+        TvButton('Save', primary: true, onPressed: () => _rename(_name.text)),
+        _gap,
+        TvButton('Back', onPressed: back),
+      ]);
+    }
+    if (g != null && _deleting) {
       return _page([
         Text('Delete "${g.name}"?', style: tTitle),
         const SizedBox(height: 6),
@@ -224,10 +190,40 @@ class SavedGamesScreenState extends State<SavedGamesScreen> {
           'Delete it',
           onPressed: () {
             Store.deleteGame(g.id);
-            setState(() => _deleting = null);
+            setState(() {
+              _editing = null;
+              _deleting = false;
+            });
             if (Store.games().isEmpty) widget.onBack();
           },
         ),
+      ]);
+    }
+    if (g != null) {
+      return _page([
+        _heading(g),
+        TvButton(
+          'Suggest another name',
+          primary: true,
+          autofocus: true,
+          onPressed: () {
+            final (name, v) = Store.suggestName(g.id, g.name, _variant);
+            Store.renameGame(g.id, name);
+            setState(() => _variant = v);
+          },
+        ),
+        _gap,
+        TvButton(
+          'Type a name',
+          onPressed: () => setState(() {
+            _name.text = g.name;
+            _typing = true;
+          }),
+        ),
+        _gap,
+        TvButton('Delete this game', onPressed: () => setState(() => _deleting = true)),
+        _gap,
+        TvButton('Done', onPressed: back),
       ]);
     }
     return _page(width: 620, [
@@ -245,7 +241,14 @@ class SavedGamesScreenState extends State<SavedGamesScreen> {
                       child: TvButton(g.name, sub: describeGame(g), dots: humanDots(g), primary: i == 0, autofocus: i == 0, onPressed: () => widget.onOpen(g)),
                     ),
                     const SizedBox(width: 10),
-                    TvButton('Delete', expand: false, onPressed: () => setState(() => _deleting = g)),
+                    TvButton(
+                      'Edit',
+                      expand: false,
+                      onPressed: () => setState(() {
+                        _editing = g.id;
+                        _variant = 0;
+                      }),
+                    ),
                   ],
                 ),
                 _gap,

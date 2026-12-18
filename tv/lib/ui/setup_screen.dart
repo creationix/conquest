@@ -103,7 +103,7 @@ class TitleScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
-            if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
+            if (games.isNotEmpty) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
             TvButton(
               'New game',
               icon: portrait ? 'city' : null,

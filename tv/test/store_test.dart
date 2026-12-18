@@ -1,5 +1,5 @@
-// Saved games: the old single save carries over, there is at most one unsaved
-// game, names are kept and never repeated, and a finished game is let go.
+// Saved games: the old single save carries over, every game is kept, names
+// are kept and never repeated, and a finished game is let go.
 
 import 'dart:convert';
 import 'dart:io';
@@ -23,12 +23,12 @@ void main() {
     final current = Store.newGame(game('current'));
     final source = {
       'conquest-games': jsonEncode([
-        for (final id in ['missing', 'old']) SavedGame(id: id, name: 'Family', named: false, played: 123, year: 1, humans: [0]).toJson(),
+        for (final id in ['missing', 'old']) SavedGame(id: id, name: 'Family', played: 123, year: 1, humans: [0]).toJson(),
       ]),
       'conquest-game:old': File('test/browser_save.json').readAsStringSync(),
     };
     await Store.importBrowserGames((k) => source[k]);
-    expect(Store.unsaved!.id, current);
+    expect(Store.games().first.id, current);
     expect(Store.games().last.name, 'Family');
     expect(Store.loadGame('web-old')!.settings.seed, 'ALPHA1');
     Store.deleteGame('web-old');
@@ -36,13 +36,12 @@ void main() {
     expect(Store.games().single.id, current);
   });
 
-  test('the game saved before there was a list becomes the unsaved game', () async {
+  test('the game saved before there was a list joins the list', () async {
     final old = game('family');
     SharedPreferences.setMockInitialValues({'game': jsonEncode(old.toJson())});
     await Store.init();
     final games = Store.games();
     expect(games, hasLength(1));
-    expect(games.single.named, isFalse);
     expect(games.single.humans, [0, 1]);
     expect(Store.loadGame(games.single.id)!.settings.seed, 'family');
     // Done once: the old key is gone.
@@ -50,32 +49,68 @@ void main() {
     expect(Store.games(), hasLength(1));
   });
 
-  test('a new game replaces the unsaved one, never a named one', () async {
+  test('every game is kept, and keeps its name as it is played', () async {
     SharedPreferences.setMockInitialValues({});
     await Store.init();
     final a = Store.newGame(game('a'));
-    Store.nameGame(a, 'Family night');
+    Store.renameGame(a, 'Family night');
     final b = Store.newGame(game('b', people: 1));
-    expect(Store.unsaved!.id, b);
     final c = Store.newGame(game('c'));
-    expect([for (final g in Store.games()) g.id]..sort(), ([a, c]..sort()));
-    expect(Store.games().firstWhere((g) => g.id == a).name, 'Family night');
+    expect([for (final g in Store.games()) g.id], [c, b, a]);
+    final bName = Store.games().firstWhere((g) => g.id == b).name;
     // Playing on keeps its name and moves it to the top.
     Store.saveGame(a, game('a'));
-    expect(Store.games().first.id, a);
-    expect(Store.games().first.name, 'Family night');
-    expect(Store.unsaved!.id, c);
+    Store.saveGame(b, game('b', people: 1)..year = 3);
+    expect([for (final g in Store.games()) g.id], [b, a, c]);
+    expect(Store.games()[1].name, 'Family night');
+    expect(Store.games().first.name, bName);
+    // A blank name changes nothing.
+    Store.renameGame(a, '  ');
+    expect(Store.games()[1].name, 'Family night');
+  });
+
+  test('suggested names differ each time and from other games', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    final a = Store.newGame(game('a'));
+    final other = Store.games().single.name;
+    final b = Store.newGame(game('b'));
+    var name = Store.games().first.name;
+    final seen = {name};
+    var variant = 0;
+    for (var i = 0; i < 5; i++) {
+      (name, variant) = Store.suggestName(b, name, variant);
+      Store.renameGame(b, name);
+      expect(name, isNot(other));
+      seen.add(name);
+    }
+    expect(seen, hasLength(6));
+    expect(Store.games().firstWhere((g) => g.id == a).name, other);
   });
 
   test('suggested names are not repeated', () async {
     SharedPreferences.setMockInitialValues({});
     await Store.init();
-    final a = Store.newGame(game('same'));
-    Store.nameGame(a, Store.games().single.name);
+    Store.newGame(game('same'));
     Store.newGame(game('same'));
     final names = [for (final g in Store.games()) g.name];
     expect(names.toSet(), hasLength(2));
     expect(names.any((n) => n.endsWith(' II')), isTrue);
+  });
+
+  test('a summary shows the level and goal, also for games saved before it did', () async {
+    final s = game('old')..settings.level = 3;
+    s.settings.citiesToWin = 0;
+    SharedPreferences.setMockInitialValues({
+      'game:old': jsonEncode(s.toJson()),
+      'games': jsonEncode([
+        {'id': 'old', 'name': 'Old', 'named': true, 'played': 123, 'year': 2, 'humans': [0, 1]},
+      ]),
+    });
+    await Store.init();
+    expect(describeGame(Store.games().single), startsWith('Advanced · Domination · 2 people · Year 2 · Played on '));
+    final id = Store.newGame(game('new', people: 1));
+    expect(describeGame(Store.games().firstWhere((g) => g.id == id)), 'Intermediate · 3 cities · 1 person · Year 1 · Played today');
   });
 
   test('a finished game is let go', () async {

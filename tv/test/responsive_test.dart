@@ -123,8 +123,8 @@ void main() {
     expect(find.text('Start the game').hitTestable(), findsOneWidget);
     expect(find.text('Back').hitTestable(), findsOneWidget);
     await tap('Start the game');
-    expect(Store.loadGame(Store.unsaved!.id)!.players.map((p) => p.aiDepth), [2, 1, 3]);
-    expect(Store.loadGame(Store.unsaved!.id)!.players.map((p) => p.personality), styles);
+    expect(Store.loadGame(Store.games().first.id)!.players.map((p) => p.aiDepth), [2, 1, 3]);
+    expect(Store.loadGame(Store.games().first.id)!.players.map((p) => p.personality), styles);
     final board = find.byType(InteractiveViewer);
     final center = tester.getCenter(board);
     final left = await tester.startGesture(center - const Offset(30, 0), pointer: 1);

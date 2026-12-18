@@ -1,7 +1,7 @@
 // Saved lobby (players and settings) and saved games. Every game saves itself
 // after each move, so it survives the TV going to sleep or the app being
-// closed. A game the players haven't named is "not saved": there is at most
-// one, and starting another game asks what to do with it first.
+// closed. Every game is kept, under a name made up from its map until the
+// players rename it, until it is finished or deleted.
 
 import 'dart:convert';
 import 'dart:io' show Platform;
@@ -49,6 +49,7 @@ class Store {
     try {
       _prefs = await SharedPreferences.getInstance();
       _migrate();
+      _addSettings();
       if (kIsWeb) await importBrowserGames(legacyValue);
     } catch (_) {
       // Without storage the game still runs; it just isn't saved.
@@ -78,7 +79,7 @@ class Store {
       final id = 'web-${game.id}';
       if (all.any((g) => g.id == id)) continue;
       if (!await prefs.setString('game:$id', jsonEncode(state.toJson()))) return;
-      all.add(SavedGame(id: id, name: game.name, named: true, played: game.played, year: state.year, humans: game.humans));
+      all.add(SavedGame(id: id, name: game.name, played: game.played, year: state.year, humans: game.humans, level: state.settings.level, citiesToWin: state.settings.citiesToWin));
       if (!await prefs.setString('games', jsonEncode(all.map((g) => g.toJson()).toList()))) return;
     }
     await prefs.setBool('importedBrowserGames', true);
@@ -110,9 +111,6 @@ class Store {
 
   static void _setGames(List<SavedGame> games) => _prefs?.setString('games', jsonEncode([for (final g in games) g.toJson()]));
 
-  /// The game nobody has named yet, if there is one.
-  static SavedGame? get unsaved => games().where((g) => !g.named).firstOrNull;
-
   static GameState? loadGame(String id) {
     try {
       final raw = _prefs?.getString('game:$id');
@@ -124,12 +122,9 @@ class Store {
     }
   }
 
-  /// Keeps a new game, not saved yet, in place of any earlier unsaved one.
+  /// Keeps a new game alongside the others.
   static String newGame(GameState s) {
     final id = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
-    for (final g in games().where((g) => !g.named)) {
-      deleteGame(g.id);
-    }
     saveGame(id, s);
     return id;
   }
@@ -145,10 +140,11 @@ class Store {
     };
     final g = SavedGame(
       id: id,
-      name: old != null && old.named ? old.name : autoName(s, taken),
-      named: old?.named ?? false,
+      name: old?.name ?? autoName(s, taken),
       played: DateTime.now().millisecondsSinceEpoch,
       year: s.year,
+      level: s.settings.level,
+      citiesToWin: s.settings.citiesToWin,
       humans: [
         for (final p in s.players)
           if (!p.ai) p.color,
@@ -158,16 +154,30 @@ class Store {
     _setGames([g, ...all.where((g) => g.id != id)]);
   }
 
-  /// Names a game, which makes it saved.
-  static void nameGame(String id, String name) {
+  /// Renames a game; a blank name leaves it as it was.
+  static void renameGame(String id, String name) {
     final all = games();
     for (final g in all) {
-      if (g.id == id) {
-        g.name = name.trim().isEmpty ? g.name : name.trim();
-        g.named = true;
-      }
+      if (g.id == id && name.trim().isNotEmpty) g.name = name.trim();
     }
     _setGames(all);
+  }
+
+  /// Another made-up name for a game, from the first [autoName] variant after
+  /// [after] whose name no other game has and isn't [current].
+  static (String, int) suggestName(String id, String current, int after) {
+    final s = loadGame(id);
+    if (s == null) return (current, after);
+    final taken = {
+      current,
+      for (final g in games())
+        if (g.id != id) g.name,
+    };
+    for (var v = after + 1; v <= after + 50; v++) {
+      final name = autoName(s, {}, variant: v);
+      if (!taken.contains(name)) return (name, v);
+    }
+    return (current, after);
   }
 
   static void deleteGame(String id) {
@@ -175,7 +185,20 @@ class Store {
     _setGames(games().where((g) => g.id != id).toList());
   }
 
-  /// The single game saved before there was a list becomes the unsaved game.
+  /// Games saved before the list showed their level and goal get them from
+  /// the game itself.
+  static void _addSettings() {
+    final all = games();
+    if (all.every((g) => g.level != null)) return;
+    for (final g in all.where((g) => g.level == null)) {
+      final s = loadGame(g.id);
+      g.level = s?.settings.level;
+      g.citiesToWin = s?.settings.citiesToWin;
+    }
+    _setGames(all);
+  }
+
+  /// The single game saved before there was a list joins the list.
   static void _migrate() {
     final raw = _prefs?.getString('game');
     if (raw == null) return;
@@ -236,7 +259,6 @@ class Store {
 class SavedGame {
   final String id;
   String name;
-  bool named;
 
   /// When it was last played, in milliseconds since 1970.
   final int played;
@@ -244,16 +266,21 @@ class SavedGame {
 
   /// The colors of the lords played by people.
   final List<int> humans;
-  SavedGame({required this.id, required this.name, required this.named, required this.played, required this.year, required this.humans});
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'named': named, 'played': played, 'year': year, 'humans': humans};
+  /// Its settings' level and goal (0 for Domination); null in a save made
+  /// before they were kept here, until [Store.init] fills them in.
+  int? level, citiesToWin;
+  SavedGame({required this.id, required this.name, required this.played, required this.year, required this.humans, this.level, this.citiesToWin});
+
+  Map<String, Object?> toJson() => {'id': id, 'name': name, 'played': played, 'year': year, 'humans': humans, 'level': ?level, 'citiesToWin': ?citiesToWin};
   factory SavedGame.fromJson(Map<String, dynamic> j) => SavedGame(
     id: j['id'] as String,
     name: j['name'] as String,
-    named: j['named'] as bool,
     played: j['played'] as int,
     year: j['year'] as int,
     humans: List<int>.from(j['humans'] as List),
+    level: j['level'] as int?,
+    citiesToWin: j['citiesToWin'] as int?,
   );
 }
 
@@ -274,7 +301,8 @@ const _templates = [
 
 /// A name for a game from one of its lands, preferring cities of the lords
 /// played by people, then their lands, then any; not one of the [taken] names.
-String autoName(GameState s, Set<String> taken) {
+/// Each [variant] picks another template and land.
+String autoName(GameState s, Set<String> taken, {int variant = 0}) {
   final names = territoryNames(hashSeed(s.settings.seed), s.territories.length);
   final human = {
     for (final p in s.players)
@@ -294,7 +322,7 @@ String autoName(GameState s, Set<String> taken) {
   if (lands.isEmpty) {
     lands = [for (var i = 0; i < t.length; i++) i];
   }
-  final h = hashSeed(s.settings.seed);
+  final h = hashSeed(variant == 0 ? s.settings.seed : '${s.settings.seed}#$variant');
   final base = _templates[h % _templates.length].replaceAll('{}', names[lands[(h ~/ _templates.length) % lands.length]]);
   var name = base;
   for (var n = 2; taken.contains(name); n++) {
