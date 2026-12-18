@@ -26,7 +26,7 @@ func runaway(q: i32) -> bool => ((&board.ahead) as [*]i32)[q] != 0
 type Land = (owner: i32, kind: i32, adj: u32, degree: u32, horse: i32, gear: i32,
   city: i32, boats: i32, loot: i32, tried: i32, coast: u32, seas: u32)
 type Berth = (sea: i32, free: i32, boats: i32)
-func land(t: i32) -> *mut Land => &((&arena[32]) as [*]mut Land)[t]
+func land(t: i32) -> *mut Land => &view(Land, w + 32)[t]
 func neighbors(l: *Land) -> []i32 => (w + l.adj)[..l.degree]
 func berths(l: *Land) -> []mut Berth => view(Berth, w + l.coast)[..l.seas]
 
@@ -40,7 +40,7 @@ func draw() -> f64 {
   return (t ^ (t >> 14)) to f64 / 4294967296.0
 }
 
-func below(n: i32) -> i32 => floor(draw() * n to f64) to i32
+func below(n: i32) -> i32 => (draw() * n to f64) to i32
 
 data queue: [*]mut i32 = mut [0:i32; 128]
 data seen: [*]mut bool = mut [false; 128]
@@ -51,10 +51,10 @@ data counts: [*]mut i32 = mut [0:i32; 7]
 
 func cost() -> (penalty: f64) {
   penalty = 0.0
-  for t in board.count { seen[t] = false }
+  seen[..board.count] = false
   for s in board.players {
     let p = seat(s as i32)
-    for k in 7 { counts[k] = 0 }
+    counts[..7] = 0
     for t in board.count {
       let l = land(t as i32)
       continue when l.owner != p
@@ -97,7 +97,7 @@ func swap(a: *mut Land, b: *mut Land) {
 
 export func polish() {
   seed = board.chance as u32
-  for k in 7 { totals[k] = 0 }
+  totals[..7] = 0
   let n = 0
   for i in board.count {
     let t = i as i32
@@ -232,6 +232,14 @@ def influence_at = 16256
 def follow_up_at = 16257
 def failure_at = 16258
 
+// A lord's sixteen evaluator features, in the weights' order. mines counts
+// gold, iron, coal and timber sites, twice where the land or a neighbor of
+// the same lord has a city.
+type Features = (lands: i32, cities: i32, gear: i32, horses: i32, boats: i32, catapults: i32,
+  mines: [4]i32, pastures: i32, links: i32, exposed: i32, exposed_cities: i32,
+  secure_borders: i32, stock: i32)
+func lords() -> [*]mut Features => view(Features, w + features_at)
+
 func features() {
   w[features_at..features_at + 16 * board.players] = 0
   for i in board.count {
@@ -239,7 +247,7 @@ func features() {
     let l = land(t)
     let p = l.owner
     continue when p < 0
-    let b = features_at + 16 * p
+    let f = &lords()[p]
     let meta = w[sites + t]
     let site = meta & 7
     let doubled = l.city
@@ -254,24 +262,27 @@ func features() {
         rival = max(rival, bearing(owner, t))
       }
     }
-    w[b] += 1
-    w[b + 1] += l.city
-    w[b + 2] += l.gear
-    w[b + 3] += l.horse
-    w[b + 4] += l.boats
-    w[b + 5] += meta >> 3
-    if site > 0 && site < 5 { w[b + 5 + site] += 1 + doubled }
-    if site == 5 { w[b + 10] += 1 }
-    w[b + 11] += friends
+    f.lands += 1
+    f.cities += l.city
+    f.gear += l.gear
+    f.horses += l.horse
+    f.boats += l.boats
+    f.catapults += meta >> 3
+    if site > 0 && site < 5 {
+      let mines = (&f.mines) as [*]mut i32
+      mines[site - 1] += 1 + doubled
+    }
+    if site == 5 { f.pastures += 1 }
+    f.links += friends
     if rival > 0 {
       let margin = defense(t) - rival
       if margin <= 0 {
-        w[b + 12] += 1
-        w[b + 13] += l.city
+        f.exposed += 1
+        f.exposed_cities += l.city
       }
-      if margin >= 3 { w[b + 14] += 1 }
+      if margin >= 3 { f.secure_borders += 1 }
     }
-    w[b + 15] += min(12, max(0, l.loot))
+    f.stock += min(12, max(0, l.loot))
   }
 }
 
@@ -284,10 +295,11 @@ func board_value() -> i32 {
   let ours = 0
   let leader = -100000000
   for i in board.players {
-    let b = features_at + 16 * i
-    continue when w[b] == 0
+    let lord = &lords()[i]
+    continue when lord.lands == 0
+    let f = view(i32, lord)
     let score = 0
-    for j in 16 { score += w[b + j] * w[weights + j] }
+    for j in 16 { score += f[j] * w[weights + j] }
     if i as i32 == board.me { ours = score } else { leader = max(leader, score) }
   }
   return 10000000 when leader == -100000000
@@ -661,10 +673,8 @@ func consider(t: i32, a: i32, d: i32, m: Move) {
 data scores: [*]mut i32 = mut [0:i32; 7]
 func standings() {
   let ahead = (&board.ahead) as [*]mut i32
-  for i in board.players {
-    scores[i] = 0
-    ahead[i] = 0
-  }
+  scores[..board.players] = 0
+  ahead[..board.players] = 0
   for i in board.count {
     let l = land(i as i32)
     let p = l.owner
@@ -792,4 +802,5 @@ test "the header is 32 words and a territory 12" {
   assert sizeof(Board) == 32 * 4
   assert sizeof(Land) == 12 * 4
   assert sizeof(Berth) == 3 * 4
+  assert sizeof(Features) == 16 * 4
 }
