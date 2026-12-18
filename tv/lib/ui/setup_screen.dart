@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart' hide Action;
 
 import '../engine/rules.dart';
 import '../engine/types.dart';
-import 'icons.dart';
 import 'map_view.dart';
 import 'saves_screen.dart';
 import 'store.dart';
@@ -64,69 +63,63 @@ class TitleScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final latest = games.firstOrNull;
     final portrait = isPortrait(context);
-    final menu = Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: SizedBox(
-          width: fitWidth(context, 460),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!portrait) ...[
-                const CustomPaint(
-                  painter: _Crest(),
-                  child: Center(heightFactor: 1.6, child: GameIcon('city', size: 60, color: accent)),
-                ),
-                const SizedBox(height: 8),
-              ],
-              const Text(
-                'Conquest',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1),
-              ),
-              const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
-              SizedBox(height: portrait ? 22 : 30),
-              if (online != null) ...[
-                TvButton(
-                  'Back to online game $online',
-                  sub: onlineNote ?? 'The game this device was in',
-                  icon: 'person',
-                  primary: true,
-                  autofocus: true,
-                  onPressed: onRejoin,
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (latest != null) ...[
-                TvButton(
-                  'Continue "${latest.name}"',
-                  sub: describeGame(latest),
-                  dots: humanDots(latest),
-                  primary: online == null,
-                  autofocus: online == null,
-                  onPressed: () => onOpen(latest),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
+    // The padding leaves room for a focused button to grow and glow: the
+    // scroll view clips what it holds to its own bounds.
+    final menu = SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      child: SizedBox(
+        width: fitWidth(context, portrait ? 460 : 400, margin: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Conquest',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1),
+            ),
+            const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
+            SizedBox(height: portrait ? 22 : 24),
+            if (online != null) ...[
               TvButton(
-                'New game',
-                icon: portrait ? 'city' : null,
-                primary: latest == null && online == null,
-                autofocus: latest == null && online == null,
-                onPressed: onNew,
+                'Back to online game $online',
+                sub: onlineNote ?? 'The game this device was in',
+                icon: 'person',
+                primary: true,
+                autofocus: true,
+                onPressed: onRejoin,
               ),
               const SizedBox(height: 12),
-              TvButton('Join a game', icon: portrait ? 'person' : null, sub: 'Hosted on another device', onPressed: onJoin),
-              const SizedBox(height: 12),
-              TvButton('How to play', icon: portrait ? 'star' : null, focusNode: rulesFocus, onPressed: onRules),
             ],
-          ),
+            if (latest != null) ...[
+              TvButton(
+                'Continue "${latest.name}"',
+                sub: describeGame(latest),
+                dots: humanDots(latest),
+                primary: online == null,
+                autofocus: online == null,
+                onPressed: () => onOpen(latest),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (games.length > 1) ...[TvButton('Saved games (${games.length})', onPressed: onGames), const SizedBox(height: 12)],
+            TvButton(
+              'New game',
+              icon: portrait ? 'city' : null,
+              primary: latest == null && online == null,
+              autofocus: latest == null && online == null,
+              onPressed: onNew,
+            ),
+            const SizedBox(height: 12),
+            TvButton('Join a game', icon: portrait ? 'person' : null, sub: 'Hosted on another device', onPressed: onJoin),
+            const SizedBox(height: 12),
+            TvButton('How to play', icon: portrait ? 'star' : null, focusNode: rulesFocus, onPressed: onRules),
+          ],
         ),
       ),
     );
-    // In landscape the illustration fills the screen, darkened behind the menu.
+    // In landscape the illustration fills the screen, darkened on the left
+    // behind the menu and clear on the right, where the castle stands.
     if (!portrait) {
       return Stack(
         children: [
@@ -135,13 +128,13 @@ class TitleScreen extends StatelessWidget {
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
                 decoration: BoxDecoration(
-                  gradient: RadialGradient(radius: .75, colors: [Color(0xeb091d27), Color(0x59091d27)], stops: [.45, 1]),
+                  gradient: LinearGradient(colors: [Color(0xeb091d27), Color(0xc7091d27), Color(0x1a091d27)], stops: [0, .5, .8]),
                 ),
-                child: Image(image: AssetImage('assets/harbor.jpg'), fit: BoxFit.cover, alignment: Alignment(.6, 0), excludeFromSemantics: true),
+                child: Image(image: AssetImage('assets/harbor.jpg'), fit: BoxFit.cover, alignment: Alignment(.8, 0), excludeFromSemantics: true),
               ),
             ),
           ),
-          menu,
+          Align(alignment: const Alignment(-.7, 0), child: menu),
         ],
       );
     }
@@ -170,7 +163,10 @@ class TitleScreen extends StatelessWidget {
                 ),
               ),
             ),
-          Positioned.fill(top: top, child: menu),
+          Positioned.fill(
+            top: top,
+            child: Center(child: menu),
+          ),
         ],
       ),
     );
@@ -464,34 +460,3 @@ class _SetupScreenState extends State<SetupScreen> {
 }
 
 /// Compass ticks and gilded rules around the castle.
-class _Crest extends CustomPainter {
-  const _Crest();
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.translate(size.width / 2, size.height / 2);
-    final ink = Paint()
-      ..color = const Color(0x88f5bd69)
-      ..style = PaintingStyle.stroke;
-    canvas.drawCircle(Offset.zero, 38, ink);
-    for (var i = 0; i < 32; i++) {
-      canvas.drawLine(const Offset(0, 40), Offset(0, i % 4 == 0 ? 47 : 42), ink);
-      canvas.rotate(3.141592653589793 / 16);
-    }
-    for (final sign in [-1.0, 1.0]) {
-      final end = size.width * .39 * sign;
-      canvas.drawLine(Offset(54 * sign, 0), Offset(end, 0), ink);
-      canvas.drawPath(
-        Path()
-          ..moveTo(end, -4)
-          ..relativeLineTo(4, 4)
-          ..relativeLineTo(-4, 4)
-          ..relativeLineTo(-4, -4)
-          ..close(),
-        ink,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Crest oldDelegate) => false;
-}
