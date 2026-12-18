@@ -292,27 +292,27 @@ class _HomeState extends State<Home> {
             children: [
               ExcludeFocus(
                 excluding: _rules,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: kReleaseMode ? 24 : 0),
-                  child: TitleScreen(
-                    games: Store.games(),
-                    onOpen: _open,
-                    onGames: () => setState(() => _screen = _Screen.games),
-                    onNew: _new,
-                    onRules: () => setState(() => _rules = true),
-                    onJoin: () => setState(() => _screen = _Screen.join),
-                    rulesFocus: _rulesButton,
-                    online: _liveCode,
-                    onlineNote: _rejoinNote,
-                    onRejoin: _rejoin,
-                  ),
+                child: TitleScreen(
+                  games: Store.games(),
+                  onOpen: _open,
+                  onGames: () => setState(() => _screen = _Screen.games),
+                  onNew: _new,
+                  onRules: () => setState(() => _rules = true),
+                  onJoin: () => setState(() => _screen = _Screen.join),
+                  rulesFocus: _rulesButton,
+                  online: _liveCode,
+                  onlineNote: _rejoinNote,
+                  onRejoin: _rejoin,
                 ),
               ),
               if (kReleaseMode)
                 Positioned(
                   right: 18,
                   bottom: 6,
-                  child: IgnorePointer(child: Text(releaseLabel, style: tSmall)),
+                  // Over the picture, so a shadow keeps it readable.
+                  child: IgnorePointer(
+                    child: Text(releaseLabel, style: tSmall.copyWith(shadows: const [Shadow(color: Color(0xcc000000), blurRadius: 4)])),
+                  ),
                 ),
               if (_rules) RulesView(onClose: _closeRules),
             ],
