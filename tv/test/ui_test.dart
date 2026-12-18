@@ -31,6 +31,7 @@ Future<void> loadFonts() async {
     if (file.existsSync()) loader.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
   }
   await loader.load();
+  await (FontLoader('Gelasio')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/Gelasio-Medium.ttf').readAsBytesSync())))).load();
 }
 
 /// A 1080p TV: 960x540 logical pixels at 2x.

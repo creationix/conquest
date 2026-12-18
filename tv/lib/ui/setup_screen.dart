@@ -77,7 +77,16 @@ class TitleScreen extends StatelessWidget {
             const Text(
               'Conquest',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: textColor, letterSpacing: 1),
+              // Set like the homepage's title.
+              style: TextStyle(
+                fontFamily: 'Gelasio',
+                fontSize: 60,
+                height: 1.1,
+                fontWeight: FontWeight.w500,
+                color: textColor,
+                letterSpacing: -2.4,
+                shadows: [Shadow(color: Color(0x5500171d), offset: Offset(0, 3), blurRadius: 12)],
+              ),
             ),
             const Text('Land, wealth and war for 2 to 7 lords', textAlign: TextAlign.center, style: tMuted),
             SizedBox(height: portrait ? 22 : 24),
