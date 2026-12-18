@@ -100,7 +100,7 @@ class DesignScale extends StatelessWidget {
   );
 }
 
-enum _Screen { title, games, setup, game, leaving, replacing, join, rejoining }
+enum _Screen { title, games, setup, game, replacing, join, rejoining }
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -115,7 +115,7 @@ class _HomeState extends State<Home> {
   final _rulesButton = FocusNode(debugLabel: 'how to play');
   Lobby _lobby = Store.loadLobby();
 
-  /// The game the save prompt is about, when leaving one or starting another.
+  /// The game the save prompt is about, when starting another.
   SavedGame? _prompted;
   final _promptKey = GlobalKey<SavePromptState>();
   final _gamesKey = GlobalKey<SavedGamesScreenState>();
@@ -240,7 +240,8 @@ class _HomeState extends State<Home> {
   /// Play a game hosted on another device.
   void _joined(NetGame net) => _play(net);
 
-  /// Leaving a game that isn't saved asks whether to save it.
+  /// Leaving a game goes straight to the title: the game is kept as it stands,
+  /// named or not, and a new game asks about one that isn't named.
   void _exit() {
     // Online, this device's lords go to the computer (a host hands hosting on).
     if (_session case final NetSession n) {
@@ -248,13 +249,10 @@ class _HomeState extends State<Home> {
       // Left on purpose: not to go back into, but its code is kept for next time.
       if (Store.onlineGame case final og?) Store.onlineGame = OnlineGame(og.room, og.savedId, og.at, left: true);
     }
-    final id = _session?.id;
     _session?.dispose();
-    final game = Store.games().where((g) => g.id == id).firstOrNull;
     setState(() {
       _session = null;
-      _prompted = game;
-      _screen = game != null && !game.named ? _Screen.leaving : _Screen.title;
+      _screen = _Screen.title;
     });
   }
 
@@ -333,27 +331,6 @@ class _HomeState extends State<Home> {
             if (!didPop && _gamesKey.currentState?.back() != true) _title();
           },
           child: SavedGamesScreen(key: _gamesKey, onOpen: _open, onBack: _title),
-        );
-      case _Screen.leaving:
-        final g = _prompted!;
-        body = PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && _promptKey.currentState?.back() != true) _open(g);
-          },
-          child: SavePrompt(
-            key: _promptKey,
-            game: g,
-            title: 'Save this game?',
-            onSave: (name) {
-              Store.nameGame(g.id, name);
-              _title();
-            },
-            otherLabel: 'Leave without saving',
-            onOther: _title,
-            backLabel: 'Keep playing',
-            onBack: () => _open(g),
-          ),
         );
       case _Screen.replacing:
         final g = _prompted!;
