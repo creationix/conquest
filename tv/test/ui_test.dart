@@ -14,6 +14,7 @@ import 'package:conquest_tv/main.dart';
 import 'package:conquest_tv/ui/game_screen.dart';
 import 'package:conquest_tv/ui/map_view.dart' show MapView, harvestSteps, harvestStepMs;
 import 'package:conquest_tv/ui/session.dart';
+import 'package:conquest_tv/ui/setup_screen.dart' show TitleScreen;
 import 'package:conquest_tv/ui/store.dart';
 import 'package:conquest_tv/ui/widgets.dart';
 import 'package:flutter/services.dart';
@@ -112,6 +113,8 @@ void main() {
   testWidgets('title, setup, then a game started and played with the remote', (tester) async {
     tvScreen(tester);
     await tester.pumpWidget(const ConquestApp());
+    await settle(tester);
+    await tester.runAsync(() => precacheImage(const AssetImage('assets/harbor.jpg'), tester.element(find.byType(TitleScreen))));
     await settle(tester);
     await shot('1-title');
 

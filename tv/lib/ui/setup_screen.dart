@@ -126,7 +126,25 @@ class TitleScreen extends StatelessWidget {
         ),
       ),
     );
-    if (!portrait) return menu;
+    // In landscape the illustration fills the screen, darkened behind the menu.
+    if (!portrait) {
+      return Stack(
+        children: [
+          const Positioned.fill(
+            child: RepaintBoundary(
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(radius: .75, colors: [Color(0xeb091d27), Color(0x59091d27)], stops: [.45, 1]),
+                ),
+                child: Image(image: AssetImage('assets/harbor.jpg'), fit: BoxFit.cover, alignment: Alignment(.6, 0), excludeFromSemantics: true),
+              ),
+            ),
+          ),
+          menu,
+        ],
+      );
+    }
 
     // Let the illustration yield space to saves and rejoin prompts on short phones.
     final height = MediaQuery.sizeOf(context).height;
