@@ -2270,20 +2270,19 @@ void w2c_core_f21(w2c_core* instance) {
   (void)wasm_rt_local_memory_base;
   (void)wasm_rt_local_memory_size;
   u32 var_i0, var_i1, var_i2, var_i3, var_i4, var_i5, var_i6;
-  var_i0 = 12u;
-  var_i0 = i32_load_default32(wasm_rt_local_memory_base, wasm_rt_local_memory_size, &instance->w2c_memory, (u64)(var_i0));
-  var_i1 = 4u;
-  var_i0 <<= (var_i1 & 31);
-  var_l0 = var_i0;
-  var_i1 = 1073741823u;
-  var_i0 = var_i0 > var_i1;
-  if (var_i0) {
+  var_i0 = w2c_core_f20(instance);
+  wasm_rt_local_memory_size = (&instance->w2c_memory)->size;
+  var_i1 = 12u;
+  var_i1 = i32_load_default32(wasm_rt_local_memory_base, wasm_rt_local_memory_size, &instance->w2c_memory, (u64)(var_i1));
+  var_l1 = var_i1;
+  var_i2 = 67108863u;
+  var_i1 = var_i1 > var_i2;
+  if (var_i1) {
     UNREACHABLE;
   }
-  var_i0 = 64520u;
   var_i1 = 0u;
-  var_i2 = var_l0;
-  var_i3 = 2u;
+  var_i2 = var_l1;
+  var_i3 = 6u;
   var_i2 <<= (var_i3 & 31);
   memory_fill(&instance->w2c_memory, var_i0, var_i1, var_i2);
   var_i0 = 8u;

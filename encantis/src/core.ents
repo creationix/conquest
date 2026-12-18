@@ -241,7 +241,8 @@ type Features = (lands: i32, cities: i32, gear: i32, horses: i32, boats: i32, ca
 func lords() -> [*]mut Features => view(Features, w + features_at)
 
 func features() {
-  w[features_at..features_at + 16 * board.players] = 0
+  let all = lords()
+  all[..board.players] = (0, 0, 0, 0, 0, 0, [0, 0, 0, 0], 0, 0, 0, 0, 0, 0)
   for i in board.count {
     let t = i as i32
     let l = land(t)
