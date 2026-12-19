@@ -1,6 +1,6 @@
 # core: an Encantis program as a C library
 
-Written by `encantis lib --checks bounds` (encantis 0.8.0, 1.0.42).
+Written by `encantis lib --checks bounds` (encantis 0.8.1, 1.0.42).
 `core.c` and `core.h` are the program, translated from its release wasm module (as `encantis wasm --release` writes it) by wabt's wasm2c;
 the `wasm-rt*` files are wasm2c's runtime, set up at the top of `wasm-rt.h` for the checks
 chosen. `core-ffi.h` and `core-ffi.c` are the same exports as plain functions for an FFI.

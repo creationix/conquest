@@ -1,4 +1,4 @@
-/* Set up by `encantis lib --checks bounds` (encantis 0.8.0, 1.0.42).
+/* Set up by `encantis lib --checks bounds` (encantis 0.8.1, 1.0.42).
  * Every file of this library includes this header first, so all of them
  * agree. Link one copy of this runtime into a program. */
 #ifndef WASM_RT_USE_MMAP

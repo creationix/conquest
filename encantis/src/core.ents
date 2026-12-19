@@ -241,10 +241,9 @@ type Features = (lands: i32, cities: i32, gear: i32, horses: i32, boats: i32, ca
 func lords() -> [*]mut Features => view(Features, w + features_at)
 
 func features() {
-  // Board.players is a u32#8, but range fills ignore that until encantis
-  // #620 is fixed: & 7 drops their overflow checks meanwhile.
+  // Board.players is a u32#8, so the fill needs no overflow check.
   let all = lords()
-  all[..board.players & 7] = (0, 0, 0, 0, 0, 0, [0, 0, 0, 0], 0, 0, 0, 0, 0, 0)
+  all[..board.players] = (0, 0, 0, 0, 0, 0, [0, 0, 0, 0], 0, 0, 0, 0, 0, 0)
   for i in board.count {
     let t = i as i32
     let l = land(t)
@@ -342,34 +341,32 @@ func ferry() -> bool {
     let src = i as i32
     let from = land(src)
     continue when from.owner != me || from.boats == 0 || from.horse + from.gear == 0
-    let safe = true
-    for n in from.neighbors() {
-      if land(n).owner != me { safe = false }
-    }
-    continue when !safe
-    for b in from.berths() {
-      continue when b.boats == 0
-      for j in board.count {
-        let target = j as i32
-        let dest = land(target)
-        continue when dest.owner != me || src == target || dest.berth(b.sea) == none
-        let h = from.horse * (1 - dest.horse)
-        let g = from.gear * (1 - dest.gear)
-        continue when h + g == 0
-        for t in dest.neighbors() {
-          let l = land(t)
-          continue when l.owner == me
-          let a = bearing(me, t)
-          let d = defense(t)
-          let improvement = odds(a + h + 3 * g, d) - odds(a, d)
-          let gain = improvement * (4.0 + l.value() + (10 * l.city) to f64)
-          continue when gain <= best
-          best = gain
-          board.out.target = target
-          board.out.src = src
-          board.out.gear = g
-          board.out.rider = h
-          board.out.sea = b.sea
+    do inland {
+      for n in from.neighbors() { break inland when land(n).owner != me }
+      for b in from.berths() {
+        continue when b.boats == 0
+        for j in board.count {
+          let target = j as i32
+          let dest = land(target)
+          continue when dest.owner != me || src == target || dest.berth(b.sea) == none
+          let h = from.horse * (1 - dest.horse)
+          let g = from.gear * (1 - dest.gear)
+          continue when h + g == 0
+          for t in dest.neighbors() {
+            let l = land(t)
+            continue when l.owner == me
+            let a = bearing(me, t)
+            let d = defense(t)
+            let improvement = odds(a + h + 3 * g, d) - odds(a, d)
+            let gain = improvement * (4.0 + l.value() + (10 * l.city) to f64)
+            continue when gain <= best
+            best = gain
+            board.out.target = target
+            board.out.src = src
+            board.out.gear = g
+            board.out.rider = h
+            board.out.sea = b.sea
+          }
         }
       }
     }
@@ -676,7 +673,7 @@ func consider(t: i32, a: i32, d: i32, m: Move) {
 data scores: [*]mut i32 = mut [0:i32; 7]
 func standings() {
   let ahead = (&board.ahead) as [*]mut i32
-  let n = board.players & 7
+  let n = board.players
   scores[..n] = 0
   ahead[..n] = 0
   for i in board.count {
