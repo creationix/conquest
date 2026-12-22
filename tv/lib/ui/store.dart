@@ -16,7 +16,7 @@ import '../engine/rng.dart';
 import '../engine/rules.dart';
 import '../engine/types.dart';
 import '../net/room.dart';
-import '../platform/platform.dart' show legacyValue;
+import '../platform/platform.dart' show legacyValue, pageSharing, keepPageSharing, revisionChannel;
 
 class Lobby {
   Settings settings;
@@ -182,6 +182,7 @@ class Store {
 
   static void deleteGame(String id) {
     _prefs?.remove('game:$id');
+    dropPlay(id);
     _setGames(games().where((g) => g.id != id).toList());
   }
 
@@ -253,6 +254,21 @@ class Store {
 
   static String get speed => _prefs?.getString('speed') ?? 'normal';
   static set speed(String v) => _prefs?.setString('speed', v);
+
+  /// Whether the player chose to share finished games with Tim (see
+  /// play.dart): true, false, or null if they haven't chosen. The page keeps
+  /// it where revision's own sharing.js does, so the two agree.
+  static bool? get sharingChoice => kIsWeb ? pageSharing() : _prefs?.getBool('sharing');
+
+  /// Whether to share now: their choice, or else on, except in a build from
+  /// an app store, which shares nothing until they turn it on.
+  static bool get sharing => sharingChoice ?? revisionChannel != 'store';
+  static set sharing(bool on) => kIsWeb ? keepPageSharing(on) : _prefs?.setBool('sharing', on);
+
+  /// The record of a saved game's moves, as play.dart keeps it.
+  static String? play(String id) => _prefs?.getString('play:$id');
+  static void keepPlay(String id, String lines) => _prefs?.setString('play:$id', lines);
+  static void dropPlay(String id) => _prefs?.remove('play:$id');
 }
 
 /// What the list of saved games shows about each, without loading it.

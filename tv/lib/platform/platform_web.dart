@@ -222,11 +222,35 @@ void setIdle(bool idle) {
   if (f.isA<JSFunction>()) (f as JSFunction).callAsFunction(null, idle.toJS);
 }
 
+String? _meta(String name) => web.document.querySelector('meta[name="$name"]')?.getAttribute('content');
+
 /// Revision supplies the release tag on deploys, or a preview version.
 String get releaseLabel {
-  String? meta(String name) => web.document.querySelector('meta[name="$name"]')?.getAttribute('content');
-  final tag = meta('release');
-  return tag == null || tag == 'dev' ? meta('version') ?? 'dev' : tag;
+  final tag = _meta('release');
+  return tag == null || tag == 'dev' ? _meta('version') ?? 'dev' : tag;
+}
+
+/// The version revision serves, which names its commit, sent with a finished game.
+String get buildLabel => _meta('version') ?? 'dev';
+
+/// The player's choice about sharing finished games, where revision's own
+/// /_revision/sharing.js keeps it: true, false, or null if there is none.
+bool? pageSharing() {
+  try {
+    final kept = web.window.localStorage.getItem('revision:sharing');
+    return kept == null ? null : kept == 'on';
+  } on Object {
+    // Storage that can't be read can't say they agreed.
+    return false;
+  }
+}
+
+void keepPageSharing(bool on) {
+  try {
+    web.window.localStorage.setItem('revision:sharing', on ? 'on' : 'off');
+  } on Object {
+    // Not kept: it stays as it was.
+  }
 }
 
 /// Saves from the retired TypeScript client live outside Flutter preferences.

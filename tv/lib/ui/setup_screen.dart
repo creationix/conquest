@@ -206,6 +206,7 @@ class _SetupScreenState extends State<SetupScreen> {
   late final _seats = [for (var i = 0; i < lobby.slots.length; i++) lobby.slots[i] ?? PlayerSetup(colors[i].name, i, false, personality: Personality.builder)];
   String _previewKey = '';
   GameState? _preview;
+  final _sharing = GlobalKey();
 
   Settings get s => lobby.settings;
 
@@ -263,6 +264,14 @@ class _SetupScreenState extends State<SetupScreen> {
               style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: textColor),
             ),
             if (!pinned) ...[const SizedBox(height: 12), start],
+            // Said where it happens, with the way to the switch: a tap, or down the list.
+            if (Store.sharing) ...[
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: () => Scrollable.ensureVisible(_sharing.currentContext!, alignment: 0.5, duration: const Duration(milliseconds: 250)),
+                child: const Text('Finished games are shared with Tim, to make the game better. Turn it off under Sharing, below.', style: tSmall),
+              ),
+            ],
             const SizedBox(height: 16),
             const Text('LORDS', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
             const SizedBox(height: 6),
@@ -412,7 +421,11 @@ class _SetupScreenState extends State<SetupScreen> {
             const SizedBox(height: 6),
             const SpeedSettings(),
             if (desktop) ...[const SizedBox(height: 6), const HoverSettings()],
-            if (!pinned) back,
+            const SizedBox(height: 16),
+            const Text('SHARING', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
+            const SizedBox(height: 6),
+            SharingSettings(key: _sharing, onChanged: () => setState(() {})),
+            if (!pinned) ...[const SizedBox(height: 10), back],
           ],
         ),
       ),

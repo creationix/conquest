@@ -68,12 +68,20 @@ Buying the app supports it.
 - **Target audience:** choosing any age under 13 puts the app under Google's
   Families policy, which has extra rules for online features. Check online play
   against it before choosing those ages; 13 and over is the simple choice.
-- **Data safety:** no data is collected for any purpose beyond running an online
-  game, nothing is shared, and everything sent is encrypted in transit. Online
-  games send the game's moves and the player names typed in setup through the
-  game server, processed ephemerally to pass them to the other players
-  ("App activity: other actions" and "Other user-generated content", both
-  optional and only for app functionality). Local games send nothing.
+- **Data safety:** nothing is shared with third parties, everything sent is
+  encrypted in transit, and none of it is tied to a person or a device.
+  - Online games send the game's moves and the player names typed in setup
+    through the game server, processed ephemerally to pass them to the other
+    players ("App activity: other actions" and "Other user-generated content",
+    both optional and only for app functionality).
+  - A store build sends a finished local game to Tim only after the player
+    turns on "Share finished games" (off by default): its settings, each move
+    with its timing and how it was made, who won and the app's version, under a
+    random id made for that game. That is collected, optional data: "App
+    activity: other actions", for analytics, not linked to the user.
+  - Feedback the player writes and sends (a note and a rating) is "Other
+    user-generated content", optional, for app functionality.
+  - Otherwise local games send nothing.
 - **Government apps, financial features, health:** No.
 
 ## Android TV

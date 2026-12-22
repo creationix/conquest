@@ -581,6 +581,30 @@ void main() {
     expect(find.text('Test night'), findsOneWidget);
   });
 
+  testWidgets('sharing: the New game screen says finished games are shared, with the switch and what is sent', (tester) async {
+    tvScreen(tester);
+    await tester.pumpWidget(const ConquestApp());
+    await settle(tester);
+    await key(tester, LogicalKeyboardKey.select); // New game
+    await settle(tester);
+    // A test build, like the web page, shares until the player turns it off.
+    final notice = find.textContaining('Finished games are shared with Tim');
+    expect(Store.sharingChoice, isNull);
+    expect(notice, findsOneWidget);
+    expect(find.text(sharingSends), findsOneWidget);
+
+    final toggle = find.widgetWithText(TvSpinner<bool>, 'Share finished games');
+    await tester.ensureVisible(toggle);
+    await settle(tester);
+    expect(find.descendant(of: toggle, matching: find.text('On')), findsOneWidget);
+    await tester.tap(find.text('Share finished games'));
+    await settle(tester);
+    expect(Store.sharingChoice, isFalse);
+    expect(Store.sharing, isFalse);
+    expect(find.descendant(of: toggle, matching: find.text('Off')), findsOneWidget);
+    expect(notice, findsNothing);
+  });
+
   testWidgets('feedback: a 1 or a 5 at the end opens the card, chosen, showing what it would send', (tester) async {
     tvScreen(tester);
     final settings = Settings(level: 1, selection: 'deal', seed: 'FEEDBK', map: MapChoice(size: 'small'));

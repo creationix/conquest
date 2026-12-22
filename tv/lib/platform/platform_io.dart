@@ -6,6 +6,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
 
+import '../release.dart';
+
 export '../release.dart' show releaseLabel;
 
 /// The game's own address on revision, which keeps its players' feedback.
@@ -98,3 +100,11 @@ abstract final class PageSound {
 void setIdle(bool idle) {}
 
 String? legacyValue(String key) => null;
+
+/// Only the page keeps the sharing choice in the page's own storage: the
+/// apps keep it with their other settings.
+bool? pageSharing() => null;
+void keepPageSharing(bool on) {}
+
+/// Which build this is, sent with a finished game.
+const buildLabel = releaseLabel;

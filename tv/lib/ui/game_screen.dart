@@ -3401,7 +3401,7 @@ class _GameScreenState extends State<GameScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _playAgain.context != null) _playAgain.requestFocus();
     });
-    final sent = await sendFeedback(feedbackText('', rating, _gameDetails), rating: rating);
+    final sent = await sendFeedback(feedbackText('', rating, _gameDetails), rating: rating, play: widget.session.play?.shared);
     if (!mounted) return;
     setState(() {
       if (sent.error case final e?) {
@@ -3419,6 +3419,7 @@ class _GameScreenState extends State<GameScreen> {
     FeedbackForm(
       rating: _feedback == 0 ? null : _feedback,
       details: _gameDetails,
+      play: widget.session.play?.shared,
       onDone: (rating, sent) => setState(() {
         if (sent && _feedbackAtEnd) {
           _rated = rating ?? 0;
@@ -3550,6 +3551,10 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 6),
       const SpeedSettings(),
       if (desktop) ...[const SizedBox(height: 6), const HoverSettings()],
+      const SizedBox(height: 14),
+      Text('SHARING', style: tSmall.copyWith(letterSpacing: 1)),
+      const SizedBox(height: 6),
+      const SharingSettings(),
       const SizedBox(height: 8),
       TvButton('Leave this game', onPressed: widget.onExit),
     ], width: alive.length > 4 ? 732 : 560);

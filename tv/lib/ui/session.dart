@@ -10,6 +10,7 @@ import '../engine/ai.dart';
 import '../engine/rules.dart';
 import '../engine/types.dart';
 import 'perf.dart';
+import 'play.dart';
 import 'store.dart';
 
 class Session extends ChangeNotifier {
@@ -30,7 +31,12 @@ class Session extends ChangeNotifier {
   /// does that for everyone instead).
   final bool runsComputer;
 
+  /// The record of this game's moves, for a saved game held on this device
+  /// (a network game is its host's), if it has them all: see play.dart.
+  Play? play;
+
   Session(this.state, {this.id, this.runsComputer = true}) {
+    if (id case final id? when runsComputer) play = Play.of(id, state);
     _schedule();
   }
 
@@ -46,6 +52,7 @@ class Session extends ChangeNotifier {
     if (_closed) return 'Game closed';
     final r = tryApply(state, action);
     if (r.error != null) return r.error;
+    play?.add(action, Play.how);
     _set(r.state);
     return null;
   }
@@ -53,6 +60,7 @@ class Session extends ChangeNotifier {
   void _set(GameState s) {
     state = s;
     if (id case final id?) Perf.time('save', () => Store.saveGame(id, s));
+    if (s.phase == 'over') play?.finish(s);
     notifyListeners();
     _schedule();
   }
@@ -90,6 +98,7 @@ class Session extends ChangeNotifier {
       _timer = Timer(Duration(milliseconds: pace - show), () {
         _timer = null;
         considering = null;
+        play?.add(next.action, 'computer');
         _set(next.after);
       });
     });

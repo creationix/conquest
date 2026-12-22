@@ -2,6 +2,7 @@
 // and "spinners" whose value changes with left and right.
 
 import 'dart:math' as math;
+import 'dart:ui' as ui show KeyEventDeviceType;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
@@ -10,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../engine/types.dart';
 import 'icons.dart';
+import 'play.dart';
 import 'sound.dart';
 import 'store.dart';
 
@@ -97,6 +99,7 @@ class InputMode {
   static void init() {
     hover.value = Store.hover;
     HardwareKeyboard.instance.addHandler((e) {
+      if (e is KeyDownEvent) Play.how = _keyKind(e);
       if (e is KeyDownEvent && _keys.contains(arrowOf(e.logicalKey))) {
         keyboard.value = true;
         touch.value = false;
@@ -107,9 +110,20 @@ class InputMode {
     GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
       if (e is! PointerDownEvent) return;
       final finger = e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
+      Play.how = finger ? 'touch' : 'mouse';
       touch.value = finger || !hover.value;
       keyboard.value = false;
     });
+  }
+
+  /// What a key was pressed on, for the record of a game (play.dart): a
+  /// gamepad, a TV's remote or a keyboard, as far as the device says.
+  static String _keyKind(KeyEvent e) {
+    final k = e.logicalKey;
+    final gamepad = e.deviceType == ui.KeyEventDeviceType.gamepad || e.deviceType == ui.KeyEventDeviceType.joystick;
+    if (gamepad || k == LogicalKeyboardKey.gameButtonA || k == LogicalKeyboardKey.gameButtonB) return 'gamepad';
+    final remote = e.deviceType == ui.KeyEventDeviceType.directionalPad || e.deviceType == ui.KeyEventDeviceType.hdmi;
+    return remote || k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.goBack ? 'remote' : 'keyboard';
   }
 }
 
@@ -672,6 +686,41 @@ class _HoverSettingsState extends State<HoverSettings> {
       InputMode.hover.value = on;
       Store.hover = on;
     }),
+  );
+}
+
+/// What is sent of a finished game, in the words shown beside the switch.
+const sharingSends =
+    "Sends the game's settings, each move with how long it took and how it was made (touch, mouse, keys, remote or gamepad), who won, "
+    "and the app's version, with no name or account.";
+
+/// Whether finished games are sent to Tim (see play.dart), and what is sent.
+class SharingSettings extends StatefulWidget {
+  /// Called after the choice changes, for what else shows it.
+  final VoidCallback? onChanged;
+  const SharingSettings({super.key, this.onChanged});
+  @override
+  State<SharingSettings> createState() => _SharingSettingsState();
+}
+
+class _SharingSettingsState extends State<SharingSettings> {
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TvSpinner<bool>(
+        label: 'Share finished games',
+        values: const [false, true],
+        value: Store.sharing,
+        show: (on) => on ? 'On' : 'Off',
+        help: 'With Tim, who makes this game.',
+        onChanged: (on) {
+          setState(() => Store.sharing = on);
+          widget.onChanged?.call();
+        },
+      ),
+      const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 0), child: Text(sharingSends, style: tSmall)),
+    ],
   );
 }
 

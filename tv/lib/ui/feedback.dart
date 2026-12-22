@@ -21,9 +21,11 @@ const feedbackThanks = 'Thanks: Tim will see it.';
 /// What became of a note: its id once sent, or why it wasn't.
 typedef FeedbackSent = ({String? id, String? error});
 
-/// Sends a note, with a rating from 1 to 5 if there is one. Never throws.
-Future<FeedbackSent> sendFeedback(String text, {int? rating}) async {
-  final said = await postJson(revisionOrigin.resolve('/_revision/feedback'), {'text': text, 'rating': ?rating, 'channel': revisionChannel});
+/// Sends a note, with a rating from 1 to 5 if there is one, and the id of
+/// the game it's about if that game is shared (see play.dart). Never throws.
+Future<FeedbackSent> sendFeedback(String text, {int? rating, String? play}) async {
+  final note = {'text': text, 'rating': ?rating, 'play': ?play, 'channel': revisionChannel};
+  final said = await postJson(revisionOrigin.resolve('/_revision/feedback'), note);
   if (said == null) return (id: null, error: "Couldn't reach the server. Try again in a moment.");
   final (status, body) = said;
   final json = body is Map ? body : const {};
@@ -164,8 +166,11 @@ class FeedbackForm extends StatefulWidget {
   /// The game it's about, sent on its own line after the note; shown here,
   /// so the player sees all that is sent.
   final String? details;
+
+  /// The id of the game it's about, if that game is shared.
+  final String? play;
   final void Function(int? rating, bool sent) onDone;
-  const FeedbackForm({super.key, this.rating, this.details, required this.onDone});
+  const FeedbackForm({super.key, this.rating, this.details, this.play, required this.onDone});
 
   @override
   State<FeedbackForm> createState() => _FeedbackFormState();
@@ -197,7 +202,7 @@ class _FeedbackFormState extends State<FeedbackForm> {
       _sending = true;
       _error = null;
     });
-    final sent = await sendFeedback(feedbackText(_note.text, _rating, widget.details), rating: _rating);
+    final sent = await sendFeedback(feedbackText(_note.text, _rating, widget.details), rating: _rating, play: widget.play);
     if (!mounted) return;
     setState(() {
       _sending = false;

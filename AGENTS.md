@@ -53,3 +53,7 @@ Fetch only relevant guides with `curl -fsSL` before the work.
 - The Dart and TypeScript engines should play identically. After changes to the rules or computer lords, update both,
   regenerate `tv/test/parity_expected.json` with `node tv/tool/parity.ts > tv/test/parity_expected.json` and run `flutter test` in `tv/`.
 - Support the iPad mini 4 (Safari 15.8). Avoid newer browser features without a fallback.
+- Finished local games are recorded by `tv/lib/ui/play.dart` and sent to the `submit-play` action in `site/_sql/` while sharing is on:
+  by default on the web and in test builds, and in store builds only once the player turns it on. Online games aren't recorded.
+  Read them with `node agent.mjs --sql conquest plays '{"after": 0}'`. If a play starts to hold anything more, change the words in
+  `sharingSends`, `site/privacy.md` and the store listing's data safety notes with it.
