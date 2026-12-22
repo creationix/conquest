@@ -11,6 +11,7 @@ import 'package:conquest_tv/engine/rng.dart';
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
 import 'package:conquest_tv/main.dart';
+import 'package:conquest_tv/ui/feedback.dart';
 import 'package:conquest_tv/ui/game_screen.dart';
 import 'package:conquest_tv/ui/harbor.dart';
 import 'package:conquest_tv/ui/map_view.dart' show MapView, harvestSteps, harvestStepMs;
@@ -578,5 +579,45 @@ void main() {
     await settle(tester);
     expect(Store.games(), [isA<SavedGame>().having((g) => g.id, 'id', first.id)]);
     expect(find.text('Test night'), findsOneWidget);
+  });
+
+  testWidgets('feedback: a 1 or a 5 at the end opens the card, chosen, showing what it would send', (tester) async {
+    tvScreen(tester);
+    final settings = Settings(level: 1, selection: 'deal', seed: 'FEEDBK', map: MapChoice(size: 'small'));
+    var s = createGame(settings, [for (var i = 0; i < 2; i++) PlayerSetup(colors[i].name, i, true)]);
+    for (var i = 0; i < 4000 && s.phase != 'over'; i++) {
+      s = stepAi(s) ?? s;
+    }
+    expect(s.phase, 'over');
+    s.players[0].ai = false;
+    final details = gameDetails(s);
+    expect(details, startsWith('Game FEEDBK · Level Beginner · '));
+    expect(details, contains('Won by '));
+    expect(feedbackText('', 4, details), 'Rated 4 of 5\n$details');
+    expect(feedbackText('  Fun  ', null, null), 'Fun');
+
+    final session = Session(s);
+    addTearDown(session.close);
+    await tester.pumpWidget(gameApp(session));
+    await settle(tester, 600);
+    await key(tester, LogicalKeyboardKey.escape); // Back, at the end: the game-over card
+    await settle(tester);
+    expect(find.text('HOW WAS THIS GAME?'), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'play again', reason: 'the rating row must not take the focus');
+
+    // The lowest rating asks why, with it chosen and the game's details shown.
+    Finder star(int n) => find.descendant(of: find.byType(RatingRow), matching: find.text('$n'));
+    await tester.tap(star(1));
+    await settle(tester);
+    expect(find.text('YOUR RATING'), findsOneWidget);
+    expect(tester.widget<FocusFrame>(find.ancestor(of: star(1), matching: find.byType(FocusFrame))).selected, isTrue);
+    expect(find.text('Sent with it: $details'), findsOneWidget);
+
+    // Back closes it, and nothing was sent: the row still asks.
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('YOUR RATING'), findsNothing);
+    expect(find.text('HOW WAS THIS GAME?'), findsOneWidget);
+    expect(star(1), findsOneWidget);
   });
 }

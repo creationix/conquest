@@ -14,9 +14,11 @@ import '../engine/names.dart';
 import '../engine/rng.dart' show hashSeed;
 import '../engine/rules.dart';
 import '../engine/types.dart';
+import 'feedback.dart';
 import 'icons.dart';
 import 'map_view.dart';
 import 'perf.dart';
+import '../platform/platform.dart' show sendsOnOneTap;
 import 'sound.dart';
 import 'standings.dart';
 import 'rules_view.dart';
@@ -193,6 +195,18 @@ class _GameScreenState extends State<GameScreen> {
 
   // Overlays.
   bool _menu = false, _rules = false, _gameOver = false;
+
+  /// The feedback card, open with this rating chosen (0 for none), and
+  /// whether it was opened by rating the game at its end.
+  int? _feedback;
+  bool _feedbackAtEnd = false;
+
+  /// The rating this game was given at its end, once given, and what became
+  /// of it ("Sending…", the thanks); or why it couldn't be sent.
+  int? _rated;
+  String _ratedNote = '';
+  String? _rateError;
+  final _playAgain = FocusNode(debugLabel: 'play again');
   String _handoffDone = '';
   int _lastSeat = -1;
 
@@ -234,6 +248,7 @@ class _GameScreenState extends State<GameScreen> {
     _primary.dispose();
     _first.dispose();
     _panelFocus.dispose();
+    _playAgain.dispose();
     super.dispose();
   }
 
@@ -705,6 +720,10 @@ class _GameScreenState extends State<GameScreen> {
 
   void _back() {
     setState(() {
+      if (_feedback != null) {
+        _feedback = null;
+        return;
+      }
       if (_rules) {
         _rules = false;
         return;
@@ -811,7 +830,7 @@ class _GameScreenState extends State<GameScreen> {
         ? _renderWaiting(recapFor: handoff?.$1)
         : _renderPanel(act.seat, act.role);
     if (!_flashWanted && _flash != null) _stopFlashing();
-    final overlay = _rules || _menu || (_gameOver && s.phase == 'over') || handoff != null;
+    final overlay = _rules || _menu || _feedback != null || (_gameOver && s.phase == 'over') || handoff != null;
     _want = overlay ? null : panel.focus;
     WidgetsBinding.instance.addPostFrameCallback((_) => _keepFocus());
     if (!overlay) {
@@ -872,8 +891,9 @@ class _GameScreenState extends State<GameScreen> {
               ),
               if (_banner != null) Perf.count('banner', _bannerView(_banner!)),
               if (handoff != null) _handoffView(handoff.$1, handoff.$2),
-              if (_gameOver && s.phase == 'over' && !_menu) _gameOverView(),
-              if (_menu && !_rules) _menuView(),
+              if (_gameOver && s.phase == 'over' && !_menu && _feedback == null) _gameOverView(),
+              if (_menu && !_rules && _feedback == null) _menuView(),
+              if (_feedback != null) _feedbackView(),
               if (_rules) RulesView(settings: s.settings, lords: s.players.where((p) => p.alive).length, onClose: () => setState(() => _rules = false)),
             ],
           ),
@@ -3210,28 +3230,7 @@ class _GameScreenState extends State<GameScreen> {
     return (act.seat, key);
   }
 
-  Widget _card(List<Widget> children, {double width = 460}) => Container(
-    color: const Color(0xb3040e14),
-    alignment: Alignment.center,
-    padding: const EdgeInsets.symmetric(vertical: 24),
-    child: Container(
-      width: width,
-      decoration: BoxDecoration(
-        color: const Color(0xff102c38),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: line),
-        boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 40)],
-      ),
-      child: FocusScope(
-        autofocus: true,
-        // Scrolls (following focus) if it is ever taller than the screen.
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(26),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-        ),
-      ),
-    ),
-  );
+  Widget _card(List<Widget> children, {double width = 460}) => overlayCard(children, width: width);
 
   Widget _badge(String icon, Color color) => Center(
     child: Container(
@@ -3357,7 +3356,7 @@ class _GameScreenState extends State<GameScreen> {
         Text(win.s('reason') == 'last lord standing' ? 'Last lord standing.' : 'Won with ${win.s('reason')}.', textAlign: TextAlign.center, style: tMuted),
       ],
       const SizedBox(height: 18),
-      TvButton('Play again (new map)', primary: true, autofocus: true, onPressed: widget.onRematch),
+      TvButton('Play again (new map)', primary: true, autofocus: true, focusNode: _playAgain, onPressed: widget.onRematch),
       const SizedBox(height: 10),
       TvButton(
         'Look at the map',
@@ -3368,10 +3367,69 @@ class _GameScreenState extends State<GameScreen> {
       ),
       const SizedBox(height: 10),
       TvButton('Back to the title', onPressed: widget.onExit),
+      _gap(16),
+      Text('HOW WAS THIS GAME?', textAlign: TextAlign.center, style: tSmall.copyWith(letterSpacing: 1)),
+      _gap(6),
+      if (_rated != null)
+        Text(_ratedNote, textAlign: TextAlign.center, style: tMuted)
+      else
+        RatingRow(value: null, onChanged: _rateGame),
+      if (_rateError case final e?) ...[_gap(6), Text(e, textAlign: TextAlign.center, style: tSmall.copyWith(color: danger))],
       _gap(18),
       Standings(s),
     ]);
   }
+
+  /// A rating at the end of the game. On the web page (and in test builds) a
+  /// 2, 3 or 4 is sent at once; a 1 or a 5 opens the card to say why. A store
+  /// build sends nothing without the player pressing Send, so there any
+  /// rating opens the card: see [sendsOnOneTap].
+  Future<void> _rateGame(int rating) async {
+    if (!sendsOnOneTap || rating == 1 || rating == 5) {
+      setState(() {
+        _feedback = rating;
+        _feedbackAtEnd = true;
+      });
+      return;
+    }
+    setState(() {
+      _rated = rating;
+      _ratedNote = 'Sending…';
+      _rateError = null;
+    });
+    // The row it had focus in is gone: on to Play again.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _playAgain.context != null) _playAgain.requestFocus();
+    });
+    final sent = await sendFeedback(feedbackText('', rating, _gameDetails), rating: rating);
+    if (!mounted) return;
+    setState(() {
+      if (sent.error case final e?) {
+        _rated = null;
+        _rateError = e;
+      } else {
+        _ratedNote = 'Rated $rating of 5. $feedbackThanks';
+      }
+    });
+  }
+
+  String get _gameDetails => gameDetails(s, online: widget.session is NetSession);
+
+  Widget _feedbackView() => _card([
+    FeedbackForm(
+      rating: _feedback == 0 ? null : _feedback,
+      details: _gameDetails,
+      onDone: (rating, sent) => setState(() {
+        if (sent && _feedbackAtEnd) {
+          _rated = rating ?? 0;
+          _ratedNote = rating == null ? feedbackThanks : 'Rated $rating of 5. $feedbackThanks';
+          _rateError = null;
+        }
+        _feedback = null;
+        _feedbackAtEnd = false;
+      }),
+    ),
+  ]);
 
   Widget _menuView() {
     final alive = s.players.where((p) => p.alive).toList();
@@ -3405,6 +3463,16 @@ class _GameScreenState extends State<GameScreen> {
           Expanded(child: TvButton('Resume', primary: true, autofocus: true, onPressed: _back)),
           const SizedBox(width: 10),
           Expanded(child: TvButton('How to play', onPressed: () => setState(() => _rules = true))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TvButton(
+              'Send feedback',
+              onPressed: () => setState(() {
+                _feedback = 0;
+                _feedbackAtEnd = false;
+              }),
+            ),
+          ),
         ],
       ),
       if (widget.session.onlineCode case final code?) ...[

@@ -4,7 +4,22 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
+
 export '../release.dart' show releaseLabel;
+
+/// The game's own address on revision, which keeps its players' feedback.
+final revisionOrigin = Uri.parse('https://conquest.creationix.com');
+
+/// How revision counts what the apps send: a test build's or the store's.
+const revisionChannel = kDebugMode || kProfileMode ? 'test' : 'store';
+
+/// Tim's rule for the apps: a store build never sends anything without the
+/// player's explicit opt-in. Nothing goes on its own or in the background,
+/// and a rating chosen at the end of a game only opens the card that shows
+/// what would be sent, for its Send button. Test builds (debug and profile)
+/// may send a middling rating with one tap, as the free web page does.
+const sendsOnOneTap = revisionChannel == 'test';
 
 /// The game server's rooms, shared by every address of the project.
 final roomUrl = Uri.parse('wss://conquest.creationix.com/_revision/room');
@@ -35,6 +50,30 @@ Future<String?> fetchText(Uri url) async {
     final req = await client.getUrl(url);
     final res = await req.close().timeout(const Duration(seconds: 4));
     return await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 4));
+  } on Object {
+    return null;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// POSTs [body] as JSON: the status and the answer's JSON (null if it isn't
+/// any), or null if it fails or takes more than 8 seconds. Never throws.
+Future<(int, Object?)?> postJson(Uri url, Object body) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final req = await client.postUrl(url).timeout(const Duration(seconds: 8));
+    req.headers.contentType = ContentType.json;
+    req.add(utf8.encode(jsonEncode(body)));
+    final res = await req.close().timeout(const Duration(seconds: 8));
+    final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+    Object? json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException {
+      // Not JSON: the status says enough.
+    }
+    return (res.statusCode, json);
   } on Object {
     return null;
   } finally {

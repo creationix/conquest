@@ -506,6 +506,30 @@ class _TvSpinnerState<T> extends State<TvSpinner<T>> {
   }
 }
 
+/// A card over the screen, dimmed behind it, holding focus while it's up.
+Widget overlayCard(List<Widget> children, {double width = 460}) => Container(
+  color: const Color(0xb3040e14),
+  alignment: Alignment.center,
+  padding: const EdgeInsets.symmetric(vertical: 24),
+  child: Container(
+    width: width,
+    decoration: BoxDecoration(
+      color: const Color(0xff102c38),
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: line),
+      boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 40)],
+    ),
+    child: FocusScope(
+      autofocus: true,
+      // Scrolls (following focus) if it is ever taller than the screen.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(26),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+      ),
+    ),
+  ),
+);
+
 class Dot extends StatelessWidget {
   final Color color;
   final double size;

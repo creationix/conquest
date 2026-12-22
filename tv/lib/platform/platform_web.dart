@@ -1,6 +1,7 @@
 // The web page's side of platform.dart. It must run on Safari 15.8 (an iPad mini 4).
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
@@ -13,6 +14,21 @@ final Uri roomUrl = () {
   if (here.host == 'localhost' || here.host == '127.0.0.1') return Uri.parse('wss://conquest.creationix.com/_revision/room');
   return Uri(scheme: here.scheme == 'http' ? 'ws' : 'wss', host: here.host, port: here.hasPort ? here.port : null, path: '/_revision/room');
 }();
+
+/// The page's own address, which keeps the game's feedback; from a copy
+/// served on this computer, the game's.
+final Uri revisionOrigin = () {
+  final here = Uri.base;
+  if (here.host == 'localhost' || here.host == '127.0.0.1') return Uri.parse('https://conquest.creationix.com');
+  return Uri(scheme: here.scheme, host: here.host, port: here.hasPort ? here.port : null);
+}();
+
+/// How revision counts what the page sends.
+const revisionChannel = 'web';
+
+/// The free web page may send a middling rating at the end of a game with
+/// one tap. A store build of the apps never does: see platform_io.dart.
+const sendsOnOneTap = true;
 
 /// A WebSocket that sends and receives text.
 class Socket {
@@ -61,6 +77,27 @@ Future<String?> fetchText(Uri url) async {
     final res = await web.window.fetch(url.toString().toJS).toDart.timeout(const Duration(seconds: 4));
     if (!res.ok) return null;
     return (await res.text().toDart.timeout(const Duration(seconds: 4))).toDart;
+  } on Object {
+    return null;
+  }
+}
+
+/// POSTs [body] as JSON, with the page's cookies if it's the page's own
+/// address: the status and the answer's JSON (null if it isn't any), or
+/// null if it fails or takes more than 8 seconds. Never throws.
+Future<(int, Object?)?> postJson(Uri url, Object body) async {
+  try {
+    final headers = web.Headers()..append('content-type', 'application/json');
+    final init = web.RequestInit(method: 'POST', headers: headers, body: jsonEncode(body).toJS, credentials: 'same-origin');
+    final res = await web.window.fetch(url.toString().toJS, init).toDart.timeout(const Duration(seconds: 8));
+    final text = (await res.text().toDart.timeout(const Duration(seconds: 8))).toDart;
+    Object? json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException {
+      // Not JSON: the status says enough.
+    }
+    return (res.status, json);
   } on Object {
     return null;
   }

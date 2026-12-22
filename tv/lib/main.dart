@@ -14,6 +14,7 @@ import 'net/relay.dart';
 import 'net/room.dart' show Room;
 import 'net/ws_relay.dart';
 import 'platform/platform.dart' show releaseLabel, setIdle;
+import 'ui/feedback.dart';
 import 'ui/game_screen.dart';
 import 'ui/join_screen.dart';
 import 'ui/net_session.dart';
@@ -113,6 +114,13 @@ class _HomeState extends State<Home> {
   Session? _session;
   bool _rules = false;
   final _rulesButton = FocusNode(debugLabel: 'how to play');
+
+  /// The feedback card, over the title screen.
+  bool _feedback = false;
+  final _feedbackButton = FocusNode(debugLabel: 'send feedback');
+
+  /// Tim's answers to this player's feedback, shown once on the title screen.
+  var _replies = const <FeedbackReply>[];
   Lobby _lobby = Store.loadLobby();
 
   final _gamesKey = GlobalKey<SavedGamesScreenState>();
@@ -130,9 +138,28 @@ class _HomeState extends State<Home> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _rulesButton.requestFocus());
   }
 
+  /// Back to the title with focus on the button that opened the card.
+  void _closeFeedback() {
+    setState(() => _feedback = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _feedbackButton.requestFocus());
+  }
+
+  /// Shows Tim's answers, if there are any, and tells revision they were.
+  Future<void> _readReplies() async {
+    final replies = await feedbackReplies();
+    if (!mounted || replies.isEmpty) return;
+    setState(() => _replies = replies);
+  }
+
+  void _closeReplies() {
+    feedbackHeard([for (final r in _replies) r.id]);
+    setState(() => _replies = const []);
+  }
+
   @override
   void initState() {
     super.initState();
+    _readReplies();
     if (perfDemo) {
       // Profiling: seven computer lords on a large map, not saved.
       final settings = Settings(
@@ -187,6 +214,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     _rulesButton.dispose();
+    _feedbackButton.dispose();
     super.dispose();
   }
 
@@ -270,19 +298,23 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     // A web page reloads to a new version only from the title screen.
-    setIdle(_screen == _Screen.title && !_rules);
+    final card = _rules || _feedback || _replies.isNotEmpty;
+    setIdle(_screen == _Screen.title && !card);
     Widget body;
     switch (_screen) {
       case _Screen.title:
         body = PopScope(
-          canPop: !_rules,
+          canPop: !card,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _closeRules();
+            if (didPop) return;
+            if (_replies.isNotEmpty) return _closeReplies();
+            if (_feedback) return _closeFeedback();
+            _closeRules();
           },
           child: Stack(
             children: [
               ExcludeFocus(
-                excluding: _rules,
+                excluding: card,
                 child: TitleScreen(
                   games: Store.games(),
                   onOpen: _open,
@@ -291,6 +323,8 @@ class _HomeState extends State<Home> {
                   onRules: () => setState(() => _rules = true),
                   onJoin: () => setState(() => _screen = _Screen.join),
                   rulesFocus: _rulesButton,
+                  onFeedback: () => setState(() => _feedback = true),
+                  feedbackFocus: _feedbackButton,
                   online: _liveCode,
                   onlineNote: _rejoinNote,
                   onRejoin: _rejoin,
@@ -306,6 +340,8 @@ class _HomeState extends State<Home> {
                   ),
                 ),
               if (_rules) RulesView(onClose: _closeRules),
+              if (_feedback) overlayCard([FeedbackForm(details: appDetails, onDone: (_, _) => _closeFeedback())]),
+              if (_replies.isNotEmpty && !_rules && !_feedback) overlayCard(repliesCard(_replies, _closeReplies)),
             ],
           ),
         );

@@ -41,6 +41,8 @@ class TitleScreen extends StatelessWidget {
   final void Function(SavedGame) onOpen;
   final VoidCallback onGames, onNew, onRules, onJoin;
   final FocusNode? rulesFocus;
+  final VoidCallback? onFeedback;
+  final FocusNode? feedbackFocus;
 
   /// The code of the online game this device was in when the app closed,
   /// and why it couldn't go back in, if it tried.
@@ -55,6 +57,8 @@ class TitleScreen extends StatelessWidget {
     required this.onRules,
     required this.onJoin,
     this.rulesFocus,
+    this.onFeedback,
+    this.feedbackFocus,
     this.online,
     this.onlineNote,
     this.onRejoin,
@@ -124,6 +128,10 @@ class TitleScreen extends StatelessWidget {
             TvButton('Join a game', icon: portrait ? 'person' : null, sub: 'Hosted on another device', onPressed: onJoin),
             const SizedBox(height: 12),
             TvButton('How to play', icon: portrait ? 'star' : null, focusNode: rulesFocus, onPressed: onRules),
+            if (onFeedback != null) ...[
+              const SizedBox(height: 12),
+              TvButton('Send feedback', icon: portrait ? 'bell' : null, focusNode: feedbackFocus, onPressed: onFeedback),
+            ],
           ],
         ),
       ),
@@ -151,7 +159,7 @@ class TitleScreen extends StatelessWidget {
 
     // Let the illustration yield space to saves and rejoin prompts on short phones.
     final height = MediaQuery.sizeOf(context).height;
-    final reserve = 324 + (latest == null ? 0 : 80) + (games.length > 1 ? 60 : 0) + (online == null ? 0 : 80);
+    final reserve = 324 + (onFeedback == null ? 0 : 60) + (latest == null ? 0 : 80) + (games.length > 1 ? 60 : 0) + (online == null ? 0 : 80);
     final top = (height - reserve).clamp(0.0, height * .48);
     return ColoredBox(
       color: bg,
