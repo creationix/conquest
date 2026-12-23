@@ -139,5 +139,28 @@ jobs:
           - Web: https://conquest--$(echo "$GITHUB_REF_NAME" | tr . -).revision.site/app/ is this version for good; https://conquest.creationix.com/app/ is always the latest.
           - Android phones, tablets and TV: download conquest-$version.apk below on the device, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; the armeabi-v7a APK is for older 32-bit devices, and the x86_64 one for emulators and Chromebooks.
           - iPhone and iPad: through TestFlight.
-          - Google Play: conquest-$version.aab is the App Bundle to upload to the Play Console."
+          - Google Play: conquest-$version.aab is the App Bundle, sent to the closed test."
           gh release create "$GITHUB_REF_NAME" ./*.apk ./*.aab --verify-tag --title "Conquest $version" --notes "$notes"
+
+  version:
+    name: Read the version
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - id: read
+        working-directory: .
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  stores:
+    name: Stores
+    needs: [version, publish]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/stores.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      ASC_KEY: ${{ secrets.ASC_KEY }}

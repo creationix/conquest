@@ -14,15 +14,12 @@ the App Store and on Google Play, as a way to support it (like Monkey Fist).
 rebuilds the web game, tags and pushes. The tag starts `.github/workflows/android-builds.yml`,
 which publishes the GitHub release with the APKs and `conquest-X.Y.Z.aab`.
 
-Then, for iOS, from `tv/`:
+Then `.github/workflows/stores.yml` sends the version to Google Play's closed test and TestFlight, with its notes from
+https://testers.revision.site/admin/#releases. To try one store again, run the Stores workflow by hand with the version.
+Its `play-status` is `draft` until the first closed test is live: change it to `completed` then.
 
-```sh
-flutter build ipa --release   # the build number comes from pubspec.yaml
-```
-
-and upload `build/ios/ipa/*.ipa` with Apple's Transporter app, or open
-`build/ios/archive/Runner.xcarchive` in Xcode and choose Distribute App → App
-Store Connect. `Info.plist` declares `ITSAppUsesNonExemptEncryption` false (the
+To upload to TestFlight by hand instead, run `flutter build ipa --release` in `tv/` and send `build/ios/ipa/*.ipa` with
+Apple's Transporter app. `Info.plist` declares `ITSAppUsesNonExemptEncryption` false (the
 app uses only the system's HTTPS), so uploads skip the export compliance
 question.
 
