@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../engine/types.dart';
 import 'icons.dart';
 import 'play.dart';
+import 'privacy.dart';
 import 'sound.dart';
 import 'store.dart';
 
@@ -720,6 +721,8 @@ class _SharingSettingsState extends State<SharingSettings> {
         },
       ),
       const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 0), child: Text(sharingSends, style: tSmall)),
+      const SizedBox(height: 8),
+      TvButton('Privacy', onPressed: () => openPrivacy(context)),
     ],
   );
 }

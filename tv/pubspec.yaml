@@ -62,6 +62,7 @@ flutter:
     - assets/harbor.jpg
     - assets/harbor_mask.png
     - assets/sounds/
+    - assets/privacy.md
   shaders:
     - shaders/harbor.frag
   # Roboto ships with the app, so a Mac shows the same type as the TV (Apache 2.0, assets/fonts/Roboto_LICENSE.txt).

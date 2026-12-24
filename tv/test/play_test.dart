@@ -7,8 +7,10 @@ import 'dart:convert';
 import 'package:conquest_tv/engine/ai.dart';
 import 'package:conquest_tv/engine/rules.dart';
 import 'package:conquest_tv/engine/types.dart';
+import 'package:conquest_tv/platform/platform.dart' show installChannel;
 import 'package:conquest_tv/ui/play.dart';
 import 'package:conquest_tv/ui/store.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -105,9 +107,11 @@ void main() {
   test('a finished game is sent once while sharing is on, and never while it is off', () async {
     final settings = Settings(level: 1, selection: 'deal', seed: 'PLAY06', map: MapChoice(size: 'small'));
 
-    // A test build shares until the player says no.
+    // An app shares nothing before a yes, a test build included.
+    Store.channel = 'test';
     expect(Store.sharingChoice, isNull);
-    expect(Store.sharing, isTrue);
+    expect(Store.sharing, isFalse);
+    Store.sharing = true;
     final (play, end) = played(settings, 2);
     expect(play.shared, play.id);
     await play.finish(end);
@@ -133,5 +137,30 @@ void main() {
 
     Store.sharing = true;
     expect(Store.sharing, isTrue);
+  });
+
+  test('a test build is one only when a check proves it', () async {
+    Future<String> on(TargetPlatform platform, String? list, [String build = '321']) =>
+        installChannel(debug: false, platform: platform, build: build, get: (_) async => list);
+    expect(await on(TargetPlatform.android, '{"builds":[320,321]}'), 'test');
+    for (final list in ['{"builds":[320]}', '{}', 'not json', null]) {
+      expect(await on(TargetPlatform.android, list), 'store', reason: '$list');
+    }
+    expect(await on(TargetPlatform.android, '{"builds":[321]}', ''), 'store');
+    expect(await on(TargetPlatform.iOS, null), 'store', reason: 'no answer from the system');
+    expect(await on(TargetPlatform.macOS, null), 'store');
+  });
+
+  test('a device has a new id in each online game, and a name from the list', () {
+    final id = Store.deviceIdIn('ABCD');
+    expect(id, hasLength(12));
+    Store.keepDeviceId('ABCD', id);
+    expect(Store.deviceIdIn('ABCD'), id, reason: 'to come back to it');
+    expect(Store.deviceIdIn('WXYZ'), isNot(id));
+    expect(Store.deviceIdIn(null), isNot(id));
+    Store.deviceName = 'Otter';
+    expect(Store.deviceName, 'Otter');
+    Store.deviceName = "Sam's iPad"; // typed in an earlier version
+    expect(Store.deviceNames, contains(Store.deviceName));
   });
 }

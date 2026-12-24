@@ -66,7 +66,10 @@ void focusIsSomewhere() {
   expect(f!.context?.mounted, isTrue, reason: 'focus is on something no longer shown');
 }
 
-Future<void> shot(String name) => expectLater(find.byType(WidgetsApp).first, matchesGoldenFile('screens/$name.png'));
+/// Compared only on a Mac, where they're made: text is drawn differently on Linux.
+Future<void> shot(String name) async {
+  if (Platform.isMacOS) await expectLater(find.byType(WidgetsApp).first, matchesGoldenFile('screens/$name.png'));
+}
 
 // Replay legal openings recorded with cc9eb15 so changes to AI strategy
 // don't change the positions used for pixel comparisons.
@@ -112,6 +115,8 @@ void main() {
     seedRandom = Random(7);
     SharedPreferences.setMockInitialValues({});
     await Store.init();
+    Store.channel = 'store';
+    Store.findChannel = () async => 'store';
   });
 
   testWidgets('title, setup, then a game started and played with the remote', (tester) async {
@@ -581,28 +586,26 @@ void main() {
     expect(find.text('Test night'), findsOneWidget);
   });
 
-  testWidgets('sharing: the New game screen says finished games are shared, with the switch and what is sent', (tester) async {
+  testWidgets('sharing: the New game screen has the switch and what is sent, and says so while games are shared', (tester) async {
     tvScreen(tester);
     await tester.pumpWidget(const ConquestApp());
     await settle(tester);
     await key(tester, LogicalKeyboardKey.select); // New game
     await settle(tester);
-    // A test build, like the web page, shares until the player turns it off.
     final notice = find.textContaining('Finished games are shared with Tim');
     expect(Store.sharingChoice, isNull);
-    expect(notice, findsOneWidget);
+    expect(notice, findsNothing, reason: 'an app shares nothing before a yes');
     expect(find.text(sharingSends), findsOneWidget);
 
     final toggle = find.widgetWithText(TvSpinner<bool>, 'Share finished games');
     await tester.ensureVisible(toggle);
     await settle(tester);
-    expect(find.descendant(of: toggle, matching: find.text('On')), findsOneWidget);
+    expect(find.descendant(of: toggle, matching: find.text('Off')), findsOneWidget);
     await tester.tap(find.text('Share finished games'));
     await settle(tester);
-    expect(Store.sharingChoice, isFalse);
-    expect(Store.sharing, isFalse);
-    expect(find.descendant(of: toggle, matching: find.text('Off')), findsOneWidget);
-    expect(notice, findsNothing);
+    expect(Store.sharing, isTrue);
+    expect(find.descendant(of: toggle, matching: find.text('On')), findsOneWidget);
+    expect(notice, findsOneWidget);
   });
 
   testWidgets('feedback: a 1 or a 5 at the end opens the card, chosen, showing what it would send', (tester) async {
@@ -617,8 +620,8 @@ void main() {
     final details = gameDetails(s);
     expect(details, startsWith('Game FEEDBK · Level Beginner · '));
     expect(details, contains('Won by '));
-    expect(feedbackText('', 4, details), 'Rated 4 of 5\n$details');
-    expect(feedbackText('  Fun  ', null, null), 'Fun');
+    expect(feedbackText(const [], 4, details), 'Rated 4 of 5\n$details');
+    expect(feedbackText(['Too hard', 'Confusing'], 2, null), 'Too hard, Confusing');
 
     final session = Session(s);
     addTearDown(session.close);
@@ -635,7 +638,7 @@ void main() {
     await settle(tester);
     expect(find.text('YOUR RATING'), findsOneWidget);
     expect(tester.widget<FocusFrame>(find.ancestor(of: star(1), matching: find.byType(FocusFrame))).selected, isTrue);
-    expect(find.text('Sent with it: $details'), findsOneWidget);
+    expect(find.textContaining('Sent with it: $details'), findsOneWidget);
 
     // Back closes it, and nothing was sent: the row still asks.
     await key(tester, LogicalKeyboardKey.escape);
@@ -643,5 +646,70 @@ void main() {
     expect(find.text('YOUR RATING'), findsNothing);
     expect(find.text('HOW WAS THIS GAME?'), findsOneWidget);
     expect(star(1), findsOneWidget);
+  });
+
+  testWidgets('a tester is asked once to share, with neither answer favoured; leaving is a no', (tester) async {
+    tvScreen(tester);
+    final question = find.text('Share finished games?');
+    Future<void> open(String channel) async {
+      Store.findChannel = () async => channel;
+      await tester.pumpWidget(ConquestApp(key: UniqueKey()));
+      await settle(tester);
+    }
+
+    await open('store');
+    expect(question, findsNothing);
+    expect(Store.sharing, isFalse);
+
+    for (final (answer, choice) in [('Share', true), ('No thanks', false), (null, false)]) {
+      SharedPreferences.setMockInitialValues({});
+      await Store.init();
+      await open('test');
+      expect(question, findsOneWidget);
+      if (answer == 'Share') await shot('16-ask');
+      expect(Store.sharing, isFalse, reason: 'nothing before a yes');
+      final buttons = [for (final a in ['Share', 'No thanks']) tester.widget<TvButton>(find.widgetWithText(TvButton, a))];
+      expect(buttons.map((b) => b.primary), [false, false]);
+      if (answer == null) {
+        await key(tester, LogicalKeyboardKey.escape);
+      } else {
+        await tester.tap(find.text(answer));
+      }
+      await settle(tester);
+      expect(question, findsNothing);
+      expect(Store.sharingChoice, choice);
+      await open('test');
+      expect(question, findsNothing, reason: 'asked once');
+    }
+  });
+
+  testWidgets('the privacy policy opens from the title and with a remote reads to its end; the feedback has nothing to type', (tester) async {
+    tvScreen(tester);
+    await tester.pumpWidget(const ConquestApp());
+    await settle(tester);
+    await tester.tap(find.text('Privacy'));
+    // The policy is a real file, read outside the test's clock.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await settle(tester);
+    expect(find.textContaining('Conquest is made for all ages'), findsOneWidget);
+    await shot('17-privacy');
+    await key(tester, LogicalKeyboardKey.arrowDown, 20);
+    await settle(tester);
+    final close = tester.getRect(find.text('Close'));
+    expect(close.bottom, lessThan(540));
+    expect(close.top, greaterThan(0));
+    await key(tester, LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('Close'), findsNothing);
+
+    await tester.tap(find.text('Feedback'));
+    await settle(tester);
+    expect(find.text('Something broke'), findsOneWidget);
+    await shot('18-feedback');
+    expect(find.byType(EditableText), findsNothing);
+  });
+
+  test("the app's privacy policy is the site's", () {
+    expect(File('assets/privacy.md').readAsStringSync(), File('../site/privacy.md').readAsStringSync());
   });
 }

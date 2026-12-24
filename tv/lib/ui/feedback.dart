@@ -1,19 +1,23 @@
-// Feedback to Tim: a note and a rating from 1 to 5, sent to revision's inbox
-// for the game (https://revision.studio/usage/telemetry.md), and his answers.
+// Feedback to Tim: answers to pick and a rating from 1 to 5, sent to revision's
+// inbox for the game (https://revision.studio/usage/telemetry.md), and his
+// answers. Never words to type, as children play this game and could type who
+// they are: testers write theirs at https://testers.revision.site/.
 // The card is driven like the rest of the game: remote, keys, gamepad, touch.
 
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show KeyDownEvent;
 import 'package:flutter/widgets.dart';
 
 import '../engine/types.dart';
 import '../platform/platform.dart';
 import 'icons.dart';
+import 'privacy.dart';
 import 'setup_screen.dart' show settingsRows;
 import 'sound.dart';
+import 'store.dart';
 import 'widgets.dart';
 
 const feedbackThanks = 'Thanks: Tim will see it.';
@@ -24,7 +28,7 @@ typedef FeedbackSent = ({String? id, String? error});
 /// Sends a note, with a rating from 1 to 5 if there is one, and the id of
 /// the game it's about if that game is shared (see play.dart). Never throws.
 Future<FeedbackSent> sendFeedback(String text, {int? rating, String? play}) async {
-  final note = {'text': text, 'rating': ?rating, 'play': ?play, 'channel': revisionChannel};
+  final note = {'text': text, 'rating': ?rating, 'play': ?play, 'channel': Store.channel};
   final said = await postJson(revisionOrigin.resolve('/_revision/feedback'), note);
   if (said == null) return (id: null, error: "Couldn't reach the server. Try again in a moment.");
   final (status, body) = said;
@@ -33,7 +37,7 @@ Future<FeedbackSent> sendFeedback(String text, {int? rating, String? play}) asyn
   return (id: null, error: json['error'] is String ? json['error'] as String : 'The server answered $status.');
 }
 
-/// One of Tim's answers: what the player wrote, and what he says.
+/// One of Tim's answers: what the player sent, and what he says.
 typedef FeedbackReply = ({String id, String asked, String text});
 
 /// Tim's answers that this player hasn't seen. Only the web page reads them:
@@ -83,10 +87,13 @@ String gameDetails(GameState s, {bool online = false}) {
 /// In the apps, which app and build: the server knows only the page's.
 String? get appDetails => kIsWeb ? null : '${defaultTargetPlatform.name} app ${releaseLabel.replaceAll(' · ', ', ')}';
 
-/// The text a note is sent with: what they wrote (or their rating, as the
-/// text can't be empty), then the details on a line of their own.
-String feedbackText(String note, int? rating, String? details) {
-  final said = note.trim().isNotEmpty ? note.trim() : (rating != null ? 'Rated $rating of 5' : '');
+/// The answers there are to pick.
+const feedbackAnswers = ['Too hard', 'Too easy', 'Confusing', 'Something broke'];
+
+/// The text a note is sent with: the answers they picked (or their rating, as
+/// the text can't be empty), then the details on a line of their own.
+String feedbackText(Iterable<String> picked, int? rating, String? details) {
+  final said = picked.isNotEmpty ? picked.join(', ') : (rating != null ? 'Rated $rating of 5' : '');
   return details == null ? said : '$said\n$details';
 }
 
@@ -158,7 +165,7 @@ class _Star extends StatelessWidget {
   );
 }
 
-/// The card's contents: a rating, a note, what else is sent, Send and Cancel.
+/// The card's contents: a rating, answers to pick, what else is sent, Send and Cancel.
 /// [onDone] is called once it's sent (with the rating) or cancelled (null).
 class FeedbackForm extends StatefulWidget {
   final int? rating;
@@ -178,7 +185,7 @@ class FeedbackForm extends StatefulWidget {
 
 class _FeedbackFormState extends State<FeedbackForm> {
   late int? _rating = widget.rating;
-  final _note = TextEditingController();
+  final _picked = <String>{};
   final _send = FocusNode(debugLabel: 'send feedback');
   final _done = FocusNode(debugLabel: 'feedback sent');
   bool _sending = false, _sent = false;
@@ -188,7 +195,6 @@ class _FeedbackFormState extends State<FeedbackForm> {
   @override
   void dispose() {
     _close?.cancel();
-    _note.dispose();
     _send.dispose();
     _done.dispose();
     super.dispose();
@@ -196,13 +202,12 @@ class _FeedbackFormState extends State<FeedbackForm> {
 
   Future<void> _submit() async {
     if (_sending || _sent) return;
-    final text = feedbackText(_note.text, _rating, null);
-    if (text.isEmpty) return setState(() => _error = 'Choose a rating or write a note.');
+    if (_picked.isEmpty && _rating == null) return setState(() => _error = 'Choose a rating or an answer.');
     setState(() {
       _sending = true;
       _error = null;
     });
-    final sent = await sendFeedback(feedbackText(_note.text, _rating, widget.details), rating: _rating, play: widget.play);
+    final sent = await sendFeedback(feedbackText(feedbackAnswers.where(_picked.contains), _rating, widget.details), rating: _rating, play: widget.play);
     if (!mounted) return;
     setState(() {
       _sending = false;
@@ -238,19 +243,33 @@ class _FeedbackFormState extends State<FeedbackForm> {
       children: [
         Text('Feedback', style: tTitle.copyWith(fontSize: 24)),
         const SizedBox(height: 4),
-        const Text('Tell Tim, who made the game, what you think. A rating alone is fine.', style: tMuted),
+        const Text('Tell Tim, who made the game, what you think.', style: tMuted),
         const SizedBox(height: 14),
         Text('YOUR RATING', style: tSmall.copyWith(letterSpacing: 1)),
         const SizedBox(height: 6),
         RatingRow(value: _rating, autofocus: true, onChanged: (r) => setState(() => _rating = _rating == r ? null : r)),
         const SizedBox(height: 14),
-        Text('YOUR NOTE (IF YOU LIKE)', style: tSmall.copyWith(letterSpacing: 1)),
+        Text('ANYTHING WRONG?', style: tSmall.copyWith(letterSpacing: 1)),
         const SizedBox(height: 6),
-        NoteField(controller: _note, onSubmitted: (_) => _send.requestFocus()),
-        if (widget.details case final d?) ...[
-          const SizedBox(height: 8),
-          Text('Sent with it: $d', style: tSmall),
+        for (var i = 0; i < feedbackAnswers.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final (at, answer) in feedbackAnswers.sublist(i, i + 2).indexed) ...[
+                if (at > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: TvButton(
+                    answer,
+                    selected: _picked.contains(answer),
+                    onPressed: () => setState(() => _picked.contains(answer) ? _picked.remove(answer) : _picked.add(answer)),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ],
+        const SizedBox(height: 8),
+        Text([if (widget.details case final d?) 'Sent with it: $d', 'Grown-ups can write to tim@creationix.com.'].join('\n'), style: tSmall),
         if (_error case final e?) ...[
           const SizedBox(height: 10),
           Text(e, style: tMuted.copyWith(color: danger)),
@@ -265,77 +284,11 @@ class _FeedbackFormState extends State<FeedbackForm> {
             Expanded(child: TvButton('Cancel', onPressed: () => widget.onDone(null, false))),
           ],
         ),
+        const SizedBox(height: 10),
+        TvButton('Privacy', onPressed: () => openPrivacy(context)),
       ],
     );
   }
-}
-
-/// A few lines of text that take typing, even though the app's own keys
-/// (WASD to move, Space to press, Backspace for Back) would catch some of it.
-/// Up and down leave it, as they do any control, so a remote isn't stuck.
-class NoteField extends StatefulWidget {
-  final TextEditingController controller;
-  final void Function(String) onSubmitted;
-  const NoteField({super.key, required this.controller, required this.onSubmitted});
-  @override
-  State<NoteField> createState() => _NoteFieldState();
-}
-
-class _NoteFieldState extends State<NoteField> {
-  final _focus = FocusNode(debugLabel: 'note');
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Shortcuts(
-    shortcuts: const {
-      SingleActivator(LogicalKeyboardKey.keyW): DoNothingAndStopPropagationTextIntent(),
-      SingleActivator(LogicalKeyboardKey.keyA): DoNothingAndStopPropagationTextIntent(),
-      SingleActivator(LogicalKeyboardKey.keyS): DoNothingAndStopPropagationTextIntent(),
-      SingleActivator(LogicalKeyboardKey.keyD): DoNothingAndStopPropagationTextIntent(),
-      SingleActivator(LogicalKeyboardKey.space): DoNothingAndStopPropagationTextIntent(),
-      SingleActivator(LogicalKeyboardKey.backspace): DeleteCharacterIntent(forward: false),
-      SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(TraversalDirection.up, ignoreTextFields: false),
-      SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(TraversalDirection.down, ignoreTextFields: false),
-    },
-    child: GestureDetector(
-      onTap: _focus.requestFocus,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xff0b2430),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _focus.hasFocus ? accent : const Color(0x33ffffff), width: 2),
-        ),
-        child: EditableText(
-          controller: widget.controller,
-          focusNode: _focus,
-          style: DefaultTextStyle.of(context).style.merge(const TextStyle(fontSize: 16, color: textColor, height: 1.3)),
-          cursorColor: accent,
-          backgroundCursorColor: muted,
-          selectionColor: const Color(0x66f5bd69),
-          textCapitalization: TextCapitalization.sentences,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
-          minLines: 3,
-          maxLines: 3,
-          // Room for the game's details in the server's 4,000 characters.
-          inputFormatters: [LengthLimitingTextInputFormatter(3500)],
-          onSubmitted: widget.onSubmitted,
-        ),
-      ),
-    ),
-  );
 }
 
 /// Tim's answers, shown once on the title screen.
@@ -343,7 +296,7 @@ List<Widget> repliesCard(List<FeedbackReply> replies, VoidCallback onClose) => [
   Text(replies.length == 1 ? 'Tim answered your feedback' : 'Tim answered your feedback (${replies.length})', style: tTitle.copyWith(fontSize: 24)),
   for (final r in replies) ...[
     const SizedBox(height: 14),
-    if (r.asked.isNotEmpty) Text('You wrote: ${_firstLine(r.asked)}', style: tSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+    if (r.asked.isNotEmpty) Text('You sent: ${_firstLine(r.asked)}', style: tSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
     const SizedBox(height: 4),
     Text(r.text, style: tBody),
   ],
@@ -351,5 +304,5 @@ List<Widget> repliesCard(List<FeedbackReply> replies, VoidCallback onClose) => [
   TvButton('OK', primary: true, autofocus: true, onPressed: onClose),
 ];
 
-/// The note as typed (one line), without the game's details under it.
+/// The answers they picked (one line), without the game's details under it.
 String _firstLine(String asked) => asked.split('\n').first;

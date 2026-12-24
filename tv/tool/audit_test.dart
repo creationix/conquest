@@ -89,6 +89,7 @@ void main() {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     await Store.init();
+    Store.findChannel = () async => 'store';
   });
 
   testWidgets('held upright on a phone', (tester) async {
@@ -225,8 +226,8 @@ void main() {
     final room = await relay.create();
     room.announce({
       'app': 'conquest',
-      'host': 'Big TV',
-      'lords': ['Dad', 'Mom', 'Kid', 'Bot'],
+      'host': 'Falcon',
+      'lords': [for (final c in [1, 0, 2, 3]) colors[c].name],
       'colors': [1, 0, 2, 3],
     });
     for (final (name, size) in [('a7', null), ('a8-phone', const Size(1080, 2400))]) {

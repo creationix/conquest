@@ -1,0 +1,26 @@
+name: Start a release
+
+# The Release button at testers.revision.site/admin/#releases runs this. It tests main, tags
+# the version with its notes, and starts android-builds.yml, through creationix/store-release.
+
+run-name: Release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version: { type: string, required: true, description: "X.Y.Z, newer than main's" }
+      notes: { type: string, required: true, description: "What testers are told, 500 characters at most" }
+
+permissions:
+  contents: write # the release's commit and tag
+  actions: write # starting the builds
+
+jobs:
+  start:
+    uses: creationix/store-release/.github/workflows/start.yml@v1
+    with:
+      version: ${{ inputs.version }}
+      notes: ${{ inputs.notes }}
+      name: Conquest
+      folder: tv
+      builds: android-builds.yml

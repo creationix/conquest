@@ -4,24 +4,52 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kDebugMode, kProfileMode;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kDebugMode;
+import 'package:flutter/services.dart' show MethodChannel;
 
-import '../release.dart';
-
-export '../release.dart' show releaseLabel;
+/// The version and build number, which Flutter passes to every build: from
+/// pubspec.yaml, or the build number CI gives.
+const _version = String.fromEnvironment('FLUTTER_BUILD_NAME');
+const _build = String.fromEnvironment('FLUTTER_BUILD_NUMBER');
+const releaseLabel = 'v$_version · Build $_build';
 
 /// The game's own address on revision, which keeps its players' feedback.
 final revisionOrigin = Uri.parse('https://conquest.creationix.com');
 
-/// How revision counts what the apps send: a test build's or the store's.
-const revisionChannel = kDebugMode || kProfileMode ? 'test' : 'store';
+/// Where this copy came from, which decides whether it asks to share finished
+/// games and labels what's sent: 'test' only once a check proves this is a
+/// test build, and 'store' for any other, or in any doubt. On iOS native code
+/// answers (AppDelegate.swift). Android can't say: Google Play installs
+/// testers' and players' copies alike, and anyone can install the APKs from
+/// GitHub. So there the app asks the game's site which builds are in testing.
+/// The arguments are for tests.
+Future<String> installChannel({
+  bool debug = kDebugMode,
+  TargetPlatform? platform,
+  String build = _build,
+  Future<String?> Function(Uri url) get = fetchText,
+}) async {
+  // A debug build is a developer's own.
+  if (debug) return 'test';
+  try {
+    switch (platform ?? defaultTargetPlatform) {
+      case TargetPlatform.android:
+        final list = jsonDecode(await get(revisionOrigin.resolve('/testing.json')) ?? '{}') as Map;
+        return (list['builds'] as List).contains(int.parse(build)) ? 'test' : 'store';
+      case TargetPlatform.iOS:
+        final answer = await const MethodChannel('conquest/install').invokeMethod<String>('channel').timeout(const Duration(seconds: 10));
+        return answer == 'test' ? 'test' : 'store';
+      default:
+        return 'store'; // the Mac app has no store to ask yet
+    }
+  } on Object {
+    return 'store';
+  }
+}
 
-/// Tim's rule for the apps: a store build never sends anything without the
-/// player's explicit opt-in. Nothing goes on its own or in the background,
-/// and a rating chosen at the end of a game only opens the card that shows
-/// what would be sent, for its Send button. Test builds (debug and profile)
-/// may send a middling rating with one tap, as the free web page does.
-const sendsOnOneTap = revisionChannel == 'test';
+/// A rating at the end of a game only opens the card that shows what would be
+/// sent, for its Send button. The web page sends a middling one with one tap.
+const sendsOnOneTap = false;
 
 /// The game server's rooms, shared by every address of the project.
 final roomUrl = Uri.parse('wss://conquest.creationix.com/_revision/room');

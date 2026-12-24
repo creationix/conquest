@@ -6,12 +6,12 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' hide Intent;
 
+import '../engine/types.dart' show colors;
 import '../net/net_game.dart';
 import '../net/relay.dart';
 import '../net/room.dart';
 import '../net/ws_relay.dart';
 import 'net_session.dart';
-import 'saves_screen.dart' show NameField;
 import 'store.dart';
 import 'widgets.dart';
 
@@ -36,7 +36,6 @@ class JoinScreenState extends State<JoinScreen> {
   /// Conquest games announced on this network.
   var _nearby = <NearbyRoom>[];
   StreamSubscription<List<NearbyRoom>>? _look;
-  final _name = TextEditingController(text: Store.deviceName);
   final _firstNearby = FocusNode(debugLabel: 'first game nearby');
 
   @override
@@ -60,15 +59,9 @@ class JoinScreenState extends State<JoinScreen> {
   @override
   void dispose() {
     _look?.cancel();
-    _name.dispose();
     _firstNearby.dispose();
     _net?.removeListener(_changed);
     super.dispose();
-  }
-
-  void _saveName() {
-    final n = _name.text.trim();
-    if (n.isNotEmpty) Store.deviceName = n.length > 32 ? n.substring(0, 32) : n;
   }
 
   void _changed() => setState(() {});
@@ -84,14 +77,14 @@ class JoinScreenState extends State<JoinScreen> {
 
   Future<void> _join([String? code]) async {
     code ??= _code;
-    _saveName();
     setState(() {
       _joining = true;
       _error = null;
     });
     try {
-      final net = await NetGame.join(_relay, Store.deviceId, Store.deviceName, code);
+      final net = await NetGame.join(_relay, Store.deviceIdIn(code), Store.deviceName, code);
       if (!mounted) return net.end();
+      Store.keepDeviceId(net.code, net.me);
       Store.lastCode = code;
       net.onError = (m) {
         if (mounted) setState(() => _error = m);
@@ -194,11 +187,14 @@ class JoinScreenState extends State<JoinScreen> {
         ),
         if (_error case final e?) ...[const SizedBox(height: 10), Text(e, style: tBody.copyWith(color: danger))],
         const SizedBox(height: 14),
-        Text('THIS DEVICE’S NAME', style: tSmall.copyWith(letterSpacing: 1)),
-        const SizedBox(height: 6),
-        NameField(controller: _name, autofocus: false, onSubmitted: (_) => _saveName()),
-        const SizedBox(height: 4),
-        const Text('The other players see it next to the lords you play.', style: tSmall),
+        TvSpinner<String>(
+          label: 'This device’s name',
+          values: Store.deviceNames,
+          value: Store.deviceName,
+          show: (name) => name,
+          help: 'The other players see it next to the lords you play.',
+          onChanged: (name) => setState(() => Store.deviceName = name),
+        ),
         const SizedBox(height: 10),
         TvButton('Back', onPressed: widget.onBack),
       ],
@@ -206,8 +202,12 @@ class JoinScreenState extends State<JoinScreen> {
   }
 
   static String _describe(Map<String, dynamic> info) {
-    final lords = [for (final l in info['lords'] as List<dynamic>? ?? const []) '$l'];
-    return [if (info['host'] case final String host) 'On $host', if (lords.isNotEmpty) lords.join(', ')].join(' · ');
+    // Any device nearby can announce anything: only the game's own words are shown.
+    final lords = [
+      for (final l in info['lords'] as List<dynamic>? ?? const [])
+        if (colors.any((c) => c.name == l)) '$l',
+    ];
+    return [if (info['host'] case final String host when Store.deviceNames.contains(host)) 'On $host', if (lords.isNotEmpty) lords.join(', ')].join(' · ');
   }
 
   Widget _lords(NetGame net) {

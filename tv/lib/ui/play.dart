@@ -2,9 +2,8 @@
 // the game is finished: he balances the game and teaches the computer lords
 // from how people really play (https://revision.studio/usage/telemetry.md).
 //
-// It is sent only while sharing is on ([Store.sharing]): the web page and
-// test builds share until the player turns it off, and a build from an app
-// store shares nothing until the player turns it on. It names nobody: the
+// It is sent only while sharing is on ([Store.sharing]): the web page shares
+// until the player turns it off, and the apps share nothing before a yes. It names nobody: the
 // lords are colors, and its id is random and belongs to this one game.
 
 import 'dart:convert';
@@ -114,7 +113,7 @@ class Play {
   Future<void> finish(GameState end) async {
     Store.dropPlay(gameId);
     if (!whole || _moves != end.version || !Store.sharing) return;
-    final body = {'id': id, 'build': buildLabel, 'channel': revisionChannel, 'log': log(end)};
+    final body = {'id': id, 'build': buildLabel, 'channel': Store.channel, 'log': log(end)};
     _lines = '';
     _sent = true;
     try {

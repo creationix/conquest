@@ -8,6 +8,7 @@ on:
   workflow_call:
     inputs:
       version: { type: string, required: true }
+      stores: { type: string, default: both }
     secrets:
       ASC_KEY: { required: false }
   workflow_dispatch:

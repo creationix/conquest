@@ -40,8 +40,6 @@ async function render(file, width, body, height=width, alpha=false) {
   await output.png().toFile(file);
 }
 async function main() {
-  const [,version,build] = fs.readFileSync('pubspec.yaml','utf8').match(/^version: ([^+]+)\+(\d+)$/m);
-  fs.writeFileSync('lib/release.dart', `// Generated from pubspec.yaml by tool/brand.cjs.\nconst releaseLabel = 'v${version} · Build ${build}';\n`);
   for (const platform of ['ios','macos']) {
     const dir = platform+'/Runner/Assets.xcassets/AppIcon.appiconset';
     for (const i of JSON.parse(fs.readFileSync(dir+'/Contents.json')).images) {

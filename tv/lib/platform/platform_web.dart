@@ -24,10 +24,10 @@ final Uri revisionOrigin = () {
 }();
 
 /// How revision counts what the page sends.
-const revisionChannel = 'web';
+Future<String> installChannel() async => 'web';
 
 /// The free web page may send a middling rating at the end of a game with
-/// one tap. A store build of the apps never does: see platform_io.dart.
+/// one tap. The apps never do: see platform_io.dart.
 const sendsOnOneTap = true;
 
 /// A WebSocket that sends and receives text.

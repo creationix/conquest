@@ -11,6 +11,7 @@ import 'ui_test.dart' show loadFonts, settle;
 
 void main() {
   setUpAll(loadFonts);
+  setUp(() => Store.findChannel = () async => 'store');
   test('guide follows level, surviving lords, target and chance', () {
     String guide(int level, {int lords = 4}) => rulesFor(
       Settings(level: level, citiesToWin: 5, chance: 'low'),

@@ -19,6 +19,7 @@ import 'ui/game_screen.dart';
 import 'ui/join_screen.dart';
 import 'ui/net_session.dart';
 import 'ui/perf.dart';
+import 'ui/privacy.dart';
 import 'ui/rules_view.dart';
 import 'ui/saves_screen.dart';
 import 'ui/session.dart';
@@ -121,6 +122,9 @@ class _HomeState extends State<Home> {
 
   /// Tim's answers to this player's feedback, shown once on the title screen.
   var _replies = const <FeedbackReply>[];
+
+  /// The question a tester is asked once, over the title screen.
+  bool _asking = false;
   Lobby _lobby = Store.loadLobby();
 
   final _gamesKey = GlobalKey<SavedGamesScreenState>();
@@ -156,10 +160,22 @@ class _HomeState extends State<Home> {
     setState(() => _replies = const []);
   }
 
+  /// Finds out whether this is a test build, which asks its player to share.
+  Future<void> _findChannel() async {
+    Store.channel = await Store.findChannel();
+    if (mounted && Store.askToShare && !perfDemo) setState(() => _asking = true);
+  }
+
+  void _answerSharing(bool yes) {
+    Store.sharing = yes;
+    setState(() => _asking = false);
+  }
+
   @override
   void initState() {
     super.initState();
     _readReplies();
+    _findChannel();
     if (perfDemo) {
       // Profiling: seven computer lords on a large map, not saved.
       final settings = Settings(
@@ -187,7 +203,7 @@ class _HomeState extends State<Home> {
       _rejoinNote = null;
     });
     try {
-      final net = await NetGame.rejoin(WsRelay.conquest, Store.deviceId, Store.deviceName, og.room);
+      final net = await NetGame.rejoin(WsRelay.conquest, Store.deviceIdIn(og.room.code), Store.deviceName, og.room);
       if (!mounted || _screen != _Screen.rejoining) return net.end();
       _play(net, id: og.savedId);
     } on RelayError catch (e) {
@@ -201,6 +217,7 @@ class _HomeState extends State<Home> {
 
   /// Play an online game, keeping it to go back into if the app closes.
   void _play(NetGame net, {String? id}) {
+    Store.keepDeviceId(net.code, net.me);
     void keep(Room room) => Store.onlineGame = OnlineGame(room, id, DateTime.now().millisecondsSinceEpoch);
     net.onSave = keep;
     if (net.room case final room?) keep(room);
@@ -250,7 +267,7 @@ class _HomeState extends State<Home> {
       // Under the code it had last time, so the devices that played it find it again.
       final before = Store.onlineGame;
       final code = before != null && before.savedId == s.id ? before.room.code : null;
-      final net = await NetGame.hostGame(WsRelay.conquest, Store.deviceId, Store.deviceName, s.state, code: code);
+      final net = await NetGame.hostGame(WsRelay.conquest, Store.deviceIdIn(code), Store.deviceName, s.state, code: code);
       if (!mounted || !identical(_session, s)) {
         net.end();
         return null;
@@ -298,7 +315,7 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     // A web page reloads to a new version only from the title screen.
-    final card = _rules || _feedback || _replies.isNotEmpty;
+    final card = _rules || _feedback || _asking || _replies.isNotEmpty;
     setIdle(_screen == _Screen.title && !card);
     Widget body;
     switch (_screen) {
@@ -309,7 +326,8 @@ class _HomeState extends State<Home> {
             if (didPop) return;
             if (_replies.isNotEmpty) return _closeReplies();
             if (_feedback) return _closeFeedback();
-            _closeRules();
+            if (_rules) return _closeRules();
+            _answerSharing(false); // leaving without an answer is a no
           },
           child: Stack(
             children: [
@@ -341,6 +359,7 @@ class _HomeState extends State<Home> {
                 ),
               if (_rules) RulesView(onClose: _closeRules),
               if (_feedback) overlayCard([FeedbackForm(details: appDetails, onDone: (_, _) => _closeFeedback())]),
+              if (_asking && !_rules && !_feedback && _replies.isEmpty) overlayCard(askToShare(context, _answerSharing)),
               if (_replies.isNotEmpty && !_rules && !_feedback) overlayCard(repliesCard(_replies, _closeReplies)),
             ],
           ),

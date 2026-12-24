@@ -7,6 +7,7 @@ import '../engine/rules.dart';
 import '../engine/types.dart';
 import 'harbor.dart';
 import 'map_view.dart';
+import 'privacy.dart';
 import 'saves_screen.dart';
 import 'store.dart';
 import 'widgets.dart';
@@ -130,7 +131,13 @@ class TitleScreen extends StatelessWidget {
             TvButton('How to play', icon: portrait ? 'star' : null, focusNode: rulesFocus, onPressed: onRules),
             if (onFeedback != null) ...[
               const SizedBox(height: 12),
-              TvButton('Send feedback', icon: portrait ? 'bell' : null, focusNode: feedbackFocus, onPressed: onFeedback),
+              Row(
+                children: [
+                  Expanded(child: TvButton('Feedback', focusNode: feedbackFocus, onPressed: onFeedback)),
+                  const SizedBox(width: 12),
+                  Expanded(child: TvButton('Privacy', onPressed: () => openPrivacy(context))),
+                ],
+              ),
             ],
           ],
         ),

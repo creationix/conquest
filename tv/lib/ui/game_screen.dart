@@ -3380,10 +3380,10 @@ class _GameScreenState extends State<GameScreen> {
     ]);
   }
 
-  /// A rating at the end of the game. On the web page (and in test builds) a
-  /// 2, 3 or 4 is sent at once; a 1 or a 5 opens the card to say why. A store
-  /// build sends nothing without the player pressing Send, so there any
-  /// rating opens the card: see [sendsOnOneTap].
+  /// A rating at the end of the game. On the web page a 2, 3 or 4 is
+  /// sent at once; a 1 or a 5 opens the card to say why. The apps send nothing
+  /// without the player pressing Send, so there any rating opens the card: see
+  /// [sendsOnOneTap].
   Future<void> _rateGame(int rating) async {
     if (!sendsOnOneTap || rating == 1 || rating == 5) {
       setState(() {
@@ -3401,7 +3401,7 @@ class _GameScreenState extends State<GameScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _playAgain.context != null) _playAgain.requestFocus();
     });
-    final sent = await sendFeedback(feedbackText('', rating, _gameDetails), rating: rating, play: widget.session.play?.shared);
+    final sent = await sendFeedback(feedbackText(const [], rating, _gameDetails), rating: rating, play: widget.session.play?.shared);
     if (!mounted) return;
     setState(() {
       if (sent.error case final e?) {

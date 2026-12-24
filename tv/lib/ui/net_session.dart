@@ -7,6 +7,7 @@ import '../engine/types.dart';
 import '../net/net_game.dart';
 import '../net/room.dart';
 import 'session.dart';
+import 'store.dart';
 
 class NetSession extends Session {
   final NetGame net;
@@ -66,5 +67,7 @@ String playedByIn(NetGame net, int seat) {
   if (c.kind == 'open') return 'Nobody yet';
   if (c.id == net.me) return 'Here';
   final d = device(room, c.id!);
-  return d == null ? 'Another device' : '${d.name}${d.online ? '' : ' (away)'}';
+  if (d == null) return 'Another device';
+  // Only names from the list are shown, whatever the other device sent.
+  return '${Store.deviceNames.contains(d.name) ? d.name : 'Another device'}${d.online ? '' : ' (away)'}';
 }

@@ -39,6 +39,6 @@ the reference code. Neither it nor the 2010 prototype in `legacy/` is public.
 
 ## Publishing
 
-See AGENTS.md for the live preview. Push `master` to the `revision` remote
+See AGENTS.md for the live preview. Push `main` to the `revision` remote
 to deploy to conquest.creationix.com. Check the homepage, the game at
 `/app/`, and offline reload before release.

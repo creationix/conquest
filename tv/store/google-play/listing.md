@@ -7,7 +7,9 @@ release has `conquest-X.Y.Z.aab`).
 ## App details
 
 - **Package name:** com.creationix.conquest
-- **App name** (30 characters at most): Conquest
+- **App name** (30 characters at most): Conquest: Cities and Coasts. The same in
+  the App Store, where plain "Conquest" is taken. The icon's name stays Conquest.
+  Don't mention the 1986 game that inspired it, or its maker, in a listing.
 - **App or game:** Game. **Free or paid:** Paid, $0.99, with no in-app purchases
   (Tim's decision, 18 Dec 2026, like Monkey Fist). The web game stays free: the
   store apps are a way to support it. Paid can't become free-then-paid again.
@@ -38,7 +40,8 @@ be the last lord standing.
 - A new map every game, in three sizes, and the odds of every attack shown
   before you commit.
 - Built for touch, mouse, keyboard and the Android TV remote.
-- No ads, no in-app purchases, no accounts, no tracking. Works offline.
+- No ads, no in-app purchases, no accounts. Nothing about your play is shared
+  unless you say yes. Works offline.
 - Every game is kept: pick up where you left off, or rename and delete old ones.
 
 The same game is free to play in your browser at conquest.creationix.com.
@@ -61,27 +64,19 @@ Buying the app supports it.
 - **Content rating** (the IARC questionnaire): category Game. Violence: battles
   are shown only as lands changing colour and the odds of an attack, with no
   characters or injury; answer No unless the questionnaire counts abstract
-  conquest. Users interacting: Yes, online games show the names players type to
-  the other players in that game (there's no chat). No to everything else (fear,
+  conquest. Users interacting: Yes, people can play each other online. There's no
+  chat, and a device's name is picked from a list, so nothing typed reaches others. No to everything else (fear,
   sexuality, language, controlled substances, crude humor, gambling, sharing
   location, digital purchases).
-- **Target audience:** choosing any age under 13 puts the app under Google's
-  Families policy, which has extra rules for online features. Check online play
-  against it before choosing those ages; 13 and over is the simple choice.
-- **Data safety:** nothing is shared with third parties, everything sent is
-  encrypted in transit, and none of it is tied to a person or a device.
-  - Online games send the game's moves and the player names typed in setup
-    through the game server, processed ephemerally to pass them to the other
-    players ("App activity: other actions" and "Other user-generated content",
-    both optional and only for app functionality).
-  - A store build sends a finished local game to Tim only after the player
-    turns on "Share finished games" (off by default): its settings, each move
-    with its timing and how it was made, who won and the app's version, under a
-    random id made for that game. That is collected, optional data: "App
-    activity: other actions", for analytics, not linked to the user.
-  - Feedback the player writes and sends (a note and a rating) is "Other
-    user-generated content", optional, for app functionality.
-  - Otherwise local games send nothing.
+- **Target audience:** all ages, children included, like Monkey Fist, so Google's
+  Families policy applies. Nothing typed is ever sent, there's no chat, and no id
+  follows a person from one game to the next.
+- **Data safety:** as https://revision.studio/usage/privacy.md says. "App
+  activity: Other actions", collected, optional, not shared, for Analytics:
+  finished games, only after a yes, and the answers and rating a player sends.
+  The same type for App functionality, processed ephemerally: an online game's
+  moves pass through the game server. Encrypted in transit; Families commitment
+  yes; deletion question No. Leave out "Other user-generated content".
 - **Government apps, financial features, health:** No.
 
 ## Android TV

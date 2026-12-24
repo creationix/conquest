@@ -15,8 +15,8 @@ name: Android builds
 # secrets. Play re-signs what it delivers with the app signing key it keeps.
 #
 # The build number is the commit count, as release.sh uses, so a later commit
-# always builds higher. The Flutter tests run on the Mac before releases: the
-# golden screenshots are rendered there and differ on Linux.
+# always builds higher. start-release.yml runs the tests first; the golden
+# screenshots are compared only on a Mac, as they differ on Linux.
 
 on:
   push:
@@ -153,8 +153,22 @@ jobs:
         working-directory: .
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-  stores:
-    name: Stores
+  # Side by side: the iPhone build doesn't wait for the Android one.
+  testflight:
+    name: TestFlight
+    needs: [version]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/stores.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      stores: testflight
+    secrets:
+      ASC_KEY: ${{ secrets.ASC_KEY }}
+
+  play:
+    name: Google Play
     needs: [version, publish]
     permissions:
       contents: read
@@ -162,5 +176,6 @@ jobs:
     uses: ./.github/workflows/stores.yml
     with:
       version: ${{ needs.version.outputs.version }}
+      stores: play
     secrets:
       ASC_KEY: ${{ secrets.ASC_KEY }}

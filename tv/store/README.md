@@ -11,7 +11,9 @@ the App Store and on Google Play, as a way to support it (like Monkey Fist).
 ## Releasing
 
 `sh tv/tool/release.sh X.Y.Z` sets the version (build number = commit count),
-rebuilds the web game, tags and pushes. The tag starts `.github/workflows/android-builds.yml`,
+tags and pushes, and the Release button at https://testers.revision.site/admin/#releases
+does the same from GitHub's main (`.github/workflows/start-release.yml`). The web game isn't
+rebuilt: `site/app/` is committed with each change to `tv/`. The tag starts `.github/workflows/android-builds.yml`,
 which publishes the GitHub release with the APKs and `conquest-X.Y.Z.aab`.
 
 Then `.github/workflows/stores.yml` sends the version to Google Play's closed test and TestFlight, with its notes from
@@ -23,12 +25,15 @@ Apple's Transporter app. `Info.plist` declares `ITSAppUsesNonExemptEncryption` f
 app uses only the system's HTTPS), so uploads skip the export compliance
 question.
 
+A test build asks its player once to share finished games. An Android app can't tell that it's
+one, so a release adds its build to `site/testing.json`. Take a build off that list, and push,
+before promoting it to production.
+
 ## Once, in App Store Connect
 
 1. My Apps → + → New App: iOS, bundle identifier `com.creationix.conquest`,
-   SKU `conquest`. The App Store name must be unique across the store: if
-   "Conquest" is taken, use something like "Conquest: Lords and Lands"; the name
-   under the icon stays "Conquest".
+   SKU `conquest`. The App Store name must be unique across the store: it's
+   "Conquest: Cities and Coasts", and the name under the icon stays "Conquest".
 2. Pricing and Availability: $0.99, no in-app purchases.
 3. TestFlight tab: internal testers (members of the App Store Connect team) get a
    build as soon as it's processed. External testers join by email or a public
@@ -38,7 +43,7 @@ question.
 
 ## Once, in the Play Console
 
-1. Create app: name Conquest, game, paid, and the declarations.
+1. Create app: name Conquest: Cities and Coasts, game, paid, and the declarations.
 2. Fill the store listing and App content forms from `google-play/listing.md`.
 3. Test and release → Closed testing: create a track (or use Alpha), add testers
    by email list or Google Group, and upload the `.aab` from the GitHub release.

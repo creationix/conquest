@@ -16,7 +16,7 @@ import '../engine/rng.dart';
 import '../engine/rules.dart';
 import '../engine/types.dart';
 import '../net/room.dart';
-import '../platform/platform.dart' show legacyValue, pageSharing, keepPageSharing, revisionChannel;
+import '../platform/platform.dart' show legacyValue, pageSharing, keepPageSharing, installChannel;
 
 class Lobby {
   Settings settings;
@@ -214,26 +214,43 @@ class Store {
   static bool get hover => _prefs?.getBool('hover') ?? true;
   static set hover(bool v) => _prefs?.setBool('hover', v);
 
-  /// How quickly computer lords move: 'slow', 'normal' or 'fast'.
-  /// This device, in network games: an id kept for good, and a name others see.
-  static String get deviceId {
-    final saved = _prefs?.getString('deviceId');
-    if (saved != null) return saved;
-    final r = Random();
-    final id = String.fromCharCodes([for (var i = 0; i < 12; i++) 'abcdefghijkmnpqrstuvwxyz23456789'.codeUnitAt(r.nextInt(32))]);
-    _prefs?.setString('deviceId', id);
-    return id;
+  /// This device's id in the online game with this [code]: made for that game
+  /// and kept only to come back to it, so it can't follow anyone from one game
+  /// to the next. A new one for any other game.
+  static String deviceIdIn(String? code) {
+    final kept = _prefs?.getString('deviceIn')?.split(' ');
+    if (code != null && kept != null && kept.length == 2 && kept[0] == code) return kept[1];
+    // Before 1.4.0 a device had one id for good: used only to finish the game it's in.
+    final old = _prefs?.getString('deviceId');
+    if (code != null && old != null && onlineGame?.room.code == code) return old;
+    final r = Random.secure();
+    return String.fromCharCodes([for (var i = 0; i < 12; i++) 'abcdefghijkmnpqrstuvwxyz23456789'.codeUnitAt(r.nextInt(32))]);
   }
 
-  static String get deviceName =>
-      _prefs?.getString('deviceName') ??
-      (kIsWeb
-          ? 'Browser'
-          : Platform.isIOS
-          ? 'iPad'
-          : Platform.isMacOS
-          ? 'Mac'
-          : 'TV');
+  static void keepDeviceId(String code, String id) {
+    _prefs?.setString('deviceIn', '$code $id');
+    _prefs?.remove('deviceId');
+  }
+
+  /// What a device can be called in online games. The others see it, so it's
+  /// picked and never typed: a child could type who they are.
+  static const deviceNames = [
+    'TV', 'Phone', 'Tablet', 'iPhone', 'iPad', 'Mac', 'Computer', 'Browser', //
+    'Badger', 'Bear', 'Dragon', 'Falcon', 'Fox', 'Lion', 'Otter', 'Raven', 'Stag', 'Wolf',
+  ];
+
+  static String get deviceName {
+    final kept = _prefs?.getString('deviceName');
+    if (deviceNames.contains(kept)) return kept!;
+    return kIsWeb
+        ? 'Browser'
+        : Platform.isIOS
+        ? 'iPad'
+        : Platform.isMacOS
+        ? 'Mac'
+        : 'TV';
+  }
+
   static set deviceName(String v) => _prefs?.setString('deviceName', v);
 
   /// The online game this device is in, or was last in.
@@ -252,6 +269,7 @@ class Store {
   static String get lastCode => _prefs?.getString('lastCode') ?? '';
   static set lastCode(String v) => _prefs?.setString('lastCode', v);
 
+  /// How quickly computer lords move: 'slow', 'normal' or 'fast'.
   static String get speed => _prefs?.getString('speed') ?? 'normal';
   static set speed(String v) => _prefs?.setString('speed', v);
 
@@ -260,10 +278,18 @@ class Store {
   /// it where revision's own sharing.js does, so the two agree.
   static bool? get sharingChoice => kIsWeb ? pageSharing() : _prefs?.getBool('sharing');
 
-  /// Whether to share now: their choice, or else on, except in a build from
-  /// an app store, which shares nothing until they turn it on.
-  static bool get sharing => sharingChoice ?? revisionChannel != 'store';
+  /// Whether to share now: their choice, or else on for the web page, which
+  /// says so, and off for the apps, which share nothing before a yes.
+  static bool get sharing => sharingChoice ?? kIsWeb;
   static set sharing(bool on) => kIsWeb ? keepPageSharing(on) : _prefs?.setBool('sharing', on);
+
+  /// Where this copy came from: 'web', 'test' once a check proves this is a
+  /// test build ([findChannel], as the app starts), or 'store'.
+  static String channel = kIsWeb ? 'web' : 'store';
+  static Future<String> Function() findChannel = installChannel;
+
+  /// Whether to ask to share finished games: only a tester, only once.
+  static bool get askToShare => channel == 'test' && sharingChoice == null;
 
   /// The record of a saved game's moves, as play.dart keeps it.
   static String? play(String id) => _prefs?.getString('play:$id');

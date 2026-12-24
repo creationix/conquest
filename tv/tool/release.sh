@@ -3,8 +3,10 @@
 #
 #   sh tv/tool/release.sh 1.4.0
 #
-# Sets the version in tv/pubspec.yaml and lib/release.dart, rebuilds the web game
-# into site/app/, commits "Release Conquest 1.4.0", tags v1.4.0, and pushes main
+# The Release button at https://testers.revision.site/admin/#releases does the same
+# from GitHub's main, with no checkout (.github/workflows/start-release.yml).
+#
+# Sets the version in tv/pubspec.yaml, commits "Release Conquest 1.4.0", tags v1.4.0, and pushes main
 # and the tag to GitHub (origin) and revision. revision serves the tag at
 # https://conquest--v1-4-0.revision.site/ for good. On GitHub, the tag starts the
 # Android builds workflow, which publishes the signed APKs and App Bundle, and
@@ -35,11 +37,15 @@ sed -i.bak -E "s/^version: .*/version: $version+$build/" tv/pubspec.yaml
 rm tv/pubspec.yaml.bak
 grep -q "^version: $version+$build\$" tv/pubspec.yaml ||
   { echo "Couldn't set the version in tv/pubspec.yaml." >&2; exit 1; }
-printf "// Generated from pubspec.yaml by tool/brand.cjs.\nconst releaseLabel = 'v%s · Build %s';\n" "$version" "$build" > tv/lib/release.dart
+# Test builds ask their player to share finished games. An Android app can't
+# tell that it's one, so site/testing.json lists the builds only testers have.
+# Take a build off it, and push, before promoting that build to production.
+node -e '
+  const fs = require("node:fs"), list = JSON.parse(fs.readFileSync("site/testing.json", "utf8"));
+  list.builds = [...new Set([...list.builds, Number(process.argv[1])])];
+  fs.writeFileSync("site/testing.json", JSON.stringify(list) + "\n");' "$build"
 
-sh tv/tool/web.sh
-git add -A tv/pubspec.yaml tv/lib/release.dart site/app
-git commit -q -m "Release Conquest $version build $build" -m "Web and stores: Conquest $version, build $build.${RELEASE_TRAILER:+
+git commit -qa -m "Release Conquest $version build $build" -m "Web and stores: Conquest $version, build $build.${RELEASE_TRAILER:+
 
 $RELEASE_TRAILER}"
 git tag -a "v$version" --cleanup=verbatim -m "Conquest $version ($build)" -m "$notes"

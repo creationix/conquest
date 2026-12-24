@@ -4,6 +4,8 @@
 # Run from anywhere: sh tv/tool/web.sh
 set -e
 cd "$(dirname "$0")/.."
+# The game shows its own copy of the site's privacy policy.
+cp ../site/privacy.md assets/privacy.md
 flutter build web --release --base-href /app/ --no-web-resources-cdn
 
 # Only what this build loads (dart2js with CanvasKit, the full one or Chromium's),
@@ -11,7 +13,7 @@ flutter build web --release --base-href /app/ --no-web-resources-cdn
 rsync -a --delete \
   --exclude 'sounds/' \
   --exclude 'canvaskit/skwasm*' --exclude 'canvaskit/wimp*' --exclude 'canvaskit/webparagraph/' \
-  --exclude '*.symbols' --exclude '*.map' --exclude 'flutter_service_worker.js' \
+  --exclude 'version.json' --exclude '*.symbols' --exclude '*.map' --exclude 'flutter_service_worker.js' \
   --exclude 'assets/assets/sounds/' \
   build/web/ ../site/app/
 
