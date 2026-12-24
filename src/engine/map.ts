@@ -412,25 +412,3 @@ function tryGenerate(
   if (info.territories.some((t) => t.neighbors.length === 0 && seaNeighbors(info, t.id).length === 0)) return null;
   return map;
 }
-
-/** Convert the legacy hand-made map format ([x, y, mask] per country). */
-export function fromLegacy(name: string, list: [number, number, number[][]][]): MapData {
-  let width = 0;
-  let height = 0;
-  for (const [x, y, grid] of list) {
-    height = Math.max(height, y + grid.length);
-    for (const row of grid) width = Math.max(width, x + row.length);
-  }
-  // Pad with a ring of sea.
-  width += 2;
-  height += 2;
-  const cells = new Array<number>(width * height).fill(-1);
-  list.forEach(([x, y, grid], id) => {
-    grid.forEach((row, dy) =>
-      row.forEach((v, dx) => {
-        if (v) cells[(y + dy + 1) * width + (x + dx + 1)] = id;
-      }),
-    );
-  });
-  return { name, width, height, cells };
-}

@@ -30,9 +30,7 @@ List<(String, String)> settingsRows(Settings s) => [
   ('Lands', s.selection == 'pick' ? 'Take turns' : 'Deal'),
   (
     'World',
-    s.map.kind == 'classic'
-        ? 'Classic'
-        : '${const {'small': 'Small', 'medium': 'Medium', 'large': 'Large'}[s.map.size]}, ${const {'low': 'little', 'medium': 'some', 'high': 'lots of'}[s.map.water]} water',
+    '${const {'small': 'Small', 'medium': 'Medium', 'large': 'Large'}[s.map.size]}, ${const {'low': 'little', 'medium': 'some', 'high': 'lots of'}[s.map.water]} water',
   ),
 ];
 
@@ -219,13 +217,11 @@ class _SetupScreenState extends State<SetupScreen> {
 
   void _change(void Function() f) {
     setState(f);
-    // The classic map has islands, so it needs boats.
-    if (s.map.kind == 'classic' && s.level < 3) s.level = 3;
     Store.saveLobby(lobby);
   }
 
   GameState _previewState() {
-    final key = '${s.seed}:${s.level}:${s.map.kind}:${s.map.size}:${s.map.water}:${s.abundance}';
+    final key = '${s.seed}:${s.level}:${s.map.size}:${s.map.water}:${s.abundance}';
     if (key != _previewKey || _preview == null) {
       _previewKey = key;
       final (map, sites) = previewMap(s);
@@ -248,7 +244,6 @@ class _SetupScreenState extends State<SetupScreen> {
     final canStart = players.length >= 2;
     final previewState = _previewState();
     final sites = previewState.territories.where((t) => t.site != null).length;
-    final mapValue = s.map.kind == 'classic' ? 'classic' : s.map.size;
     // Keep both exits within reach when scrolling through a long touch setup.
     // A remote uses the original single list so Up/Down never skips a row.
     final pinned = !InputMode.keyboard.value;
@@ -347,10 +342,7 @@ class _SetupScreenState extends State<SetupScreen> {
               value: s.level,
               help: levelHelp[s.level],
               show: (v) => levelNames[v]!,
-              onChanged: (v) => _change(() {
-                s.level = v;
-                if (v < 3 && s.map.kind == 'classic') s.map.kind = 'random';
-              }),
+              onChanged: (v) => _change(() => s.level = v),
             ),
             const SizedBox(height: 6),
             TvSpinner<String>(
@@ -393,32 +385,22 @@ class _SetupScreenState extends State<SetupScreen> {
             const SizedBox(height: 6),
             TvSpinner<String>(
               label: 'World',
-              values: const ['small', 'medium', 'large', 'classic'],
-              value: mapValue,
-              help: mapValue == 'classic' ? 'Needs boats (Advanced or Expert).' : null,
-              show: (v) => const {'small': 'Small', 'medium': 'Medium', 'large': 'Large', 'classic': 'Classic'}[v]!,
-              onChanged: (v) => _change(() {
-                if (v == 'classic') {
-                  s.map.kind = 'classic';
-                } else {
-                  s.map.kind = 'random';
-                  s.map.size = v;
-                }
-              }),
+              values: const ['small', 'medium', 'large'],
+              value: s.map.size,
+              show: (v) => const {'small': 'Small', 'medium': 'Medium', 'large': 'Large'}[v]!,
+              onChanged: (v) => _change(() => s.map.size = v),
             ),
             const SizedBox(height: 6),
-            if (s.map.kind == 'random') ...[
-              TvSpinner<String>(
-                label: 'Water',
-                values: const ['low', 'medium', 'high'],
-                value: s.map.water,
-                show: (v) => const {'low': 'Little', 'medium': 'Some', 'high': 'Lots'}[v]!,
-                onChanged: (v) => _change(() => s.map.water = v),
-              ),
-              const SizedBox(height: 6),
-              TvButton('Draw another map', onPressed: () => _change(() => s.seed = randomSeed())),
-              const SizedBox(height: 6),
-            ],
+            TvSpinner<String>(
+              label: 'Water',
+              values: const ['low', 'medium', 'high'],
+              value: s.map.water,
+              show: (v) => const {'low': 'Little', 'medium': 'Some', 'high': 'Lots'}[v]!,
+              onChanged: (v) => _change(() => s.map.water = v),
+            ),
+            const SizedBox(height: 6),
+            TvButton('Draw another map', onPressed: () => _change(() => s.seed = randomSeed())),
+            const SizedBox(height: 6),
             const SizedBox(height: 10),
             const Text('SOUND', style: TextStyle(fontSize: 12.5, color: muted, letterSpacing: 1)),
             const SizedBox(height: 6),

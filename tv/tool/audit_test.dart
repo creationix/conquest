@@ -187,9 +187,9 @@ void main() {
     await settle(tester);
     await snap(tester, 'a5-setup-level-help');
     await key(tester, LogicalKeyboardKey.arrowDown, 7);
-    await key(tester, LogicalKeyboardKey.arrowRight, 3); // classic
+    await key(tester, LogicalKeyboardKey.arrowRight); // large
     await settle(tester);
-    await snap(tester, 'a6-setup-bottom-classic');
+    await snap(tester, 'a6-setup-bottom-large');
     await tester.pumpWidget(const SizedBox());
     await settle(tester, 5000);
   });

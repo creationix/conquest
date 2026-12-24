@@ -479,7 +479,7 @@ void main() {
       expect(settings.map((s) => s.abundance).toSet(), {'low', 'medium', 'high'});
       expect(settings.map((s) => s.selection).toSet(), {'pick', 'deal'});
       expect(settings.map((s) => s.citiesToWin).toSet(), {3, 4, 5, 6});
-      expect(settings.map((s) => s.map.kind == 'classic' ? 'classic' : s.map.size).toSet(), {'small', 'medium', 'large', if (cell >= 12) 'classic'});
+      expect(settings.map((s) => s.map.size).toSet(), {'small', 'medium', 'large'});
     }
   });
 

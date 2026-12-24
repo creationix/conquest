@@ -327,7 +327,7 @@ List<Match> matches(List<double> weights, String seed, int start, int cases, int
         c.players,
         s.chance,
         s.abundance,
-        s.map.kind == 'classic' ? 'classic' : s.map.size,
+        s.map.size,
         for (final game in results) game['outcome'],
       ].join(',');
       rows.add((row: row, wins: results.where((g) => g['outcome'] == 'candidate').length, losses: results.where((g) => g['outcome'] == 'reference').length));

@@ -34,7 +34,7 @@ class Scenario {
     }
 
     const scales = ['low', 'medium', 'high'];
-    final world = draw('world', ['small', 'medium', 'large', if (level >= 3) 'classic']);
+    final world = draw('world', ['small', 'medium', 'large']);
     final settings = Settings(
       seed: '$suite-$index',
       level: level,
@@ -42,7 +42,7 @@ class Scenario {
       chance: draw('chance', scales),
       abundance: draw('resources', scales),
       citiesToWin: draw('cities', [3, 4, 5, 6]),
-      map: world == 'classic' ? MapChoice(kind: 'classic') : MapChoice(size: world, water: draw('water', scales)),
+      map: MapChoice(size: world, water: draw('water', scales)),
     );
     final order = Rng(hashSeed('seats/$suite/$index')).shuffle(List.generate(players, (i) => i));
     return Scenario(index, players, settings, order.take(players ~/ 2).toSet());
@@ -264,7 +264,7 @@ Future<void> runCampaigns(List<String> args, {Policy? reference, Policy candidat
     for (final key in [
       'players ${row['players']}',
       for (final field in ['level', 'chance', 'selection', 'abundance', 'citiesToWin']) '$field ${settings[field]}',
-      if (map['kind'] == 'classic') 'map classic' else ...['map ${map['size']}', 'water ${map['water']}'],
+      ...['map ${map['size']}', 'water ${map['water']}'],
     ]) {
       (groups[key] ??= []).add(row);
     }

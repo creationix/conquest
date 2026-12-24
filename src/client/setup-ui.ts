@@ -218,7 +218,7 @@ export function settingsRows(s: Settings): [string, string][] {
     ['Chance', CHANCE[s.chance]],
     ['Resources', ABUNDANCE[s.abundance]],
     ['Lands', s.selection === 'pick' ? 'Take turns' : 'Deal'],
-    ['World', s.map.kind === 'classic' ? 'Classic' : `${size}, ${{ low: 'little', medium: 'some', high: 'lots of' }[s.map.water]} water`],
+    ['World', `${size}, ${{ low: 'little', medium: 'some', high: 'lots of' }[s.map.water]} water`],
   ];
 }
 
@@ -232,11 +232,6 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
 
   const setSettings = (patch: Partial<Settings>) => {
     const lobby = { ...opts.lobby, settings: { ...opts.lobby.settings, ...patch } };
-    // The classic map has islands, so it needs boats.
-    if (lobby.settings.map.kind === 'classic' && lobby.settings.level < 3) {
-      if (patch.level) lobby.settings.map = { ...lobby.settings.map, kind: 'random' };
-      else lobby.settings.level = 3;
-    }
     opts.onChange(lobby);
   };
   const setPlayers = (players: PlayerSetup[]) => opts.onChange({ ...opts.lobby, players });
@@ -306,7 +301,6 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
       setPlayers([...lobby.players, { name: COLORS[color].name, color, ai: lobby.players.filter((p) => !p.ai).length >= 2 }]);
     };
     const humans = lobby.players.filter((p) => !p.ai).length;
-    const mapKind = s.map.kind === 'classic' ? 'classic' : s.map.size;
     mount(
       scroll,
       h(
@@ -332,21 +326,18 @@ export function renderSetup(root: HTMLElement, o: SetupOptions): { update: (o2: 
           h(
             'div.option',
             h('label', 'World'),
-            seg(mapKind, [
+            seg(s.map.size, [
               { v: 'small', label: 'Small' },
               { v: 'medium', label: 'Medium' },
               { v: 'large', label: 'Large' },
-              { v: 'classic', label: 'Classic' },
-            ], (v) => setSettings({ map: v === 'classic' ? { ...s.map, kind: 'classic' } : { ...s.map, kind: 'random', size: v as 'small' } })),
-            h('div.help', s.map.kind === 'classic' ? 'The hand-drawn map from 2010. Needs boats (Advanced+).' : `${({ small: 24, medium: 34, large: 46 } as Record<string, number>)[s.map.size]} lands.`),
+            ], (v) => setSettings({ map: { ...s.map, size: v as 'small' } })),
+            h('div.help', `${({ small: 24, medium: 34, large: 46 } as Record<string, number>)[s.map.size]} lands.`),
           ),
-          s.map.kind === 'random'
-            ? h(
-                'div.option',
-                h('label', 'Water'),
-                seg(s.map.water, (['low', 'medium', 'high'] as const).map((v) => ({ v, label: WATER[v] })), (v) => setSettings({ map: { ...s.map, water: v } })),
-              )
-            : null,
+          h(
+            'div.option',
+            h('label', 'Water'),
+            seg(s.map.water, (['low', 'medium', 'high'] as const).map((v) => ({ v, label: WATER[v] })), (v) => setSettings({ map: { ...s.map, water: v } })),
+          ),
           h(
             'div.option',
             h('label', 'Shuffle'),

@@ -5,9 +5,8 @@
 // and returns it, so the same code runs pass and play and, on the hosting
 // device, network games.
 
-import { cellXY, analyze, generateMap, fromLegacy, type MapData, type MapInfo } from './map.ts';
+import { cellXY, analyze, generateMap, type MapData, type MapInfo } from './map.ts';
 import { Rng, hashSeed } from './rng.ts';
-import { CLASSIC_MAP } from './classic.ts';
 import { smartDeal } from './deal.ts';
 import {
   GOODS,
@@ -291,7 +290,6 @@ export function defaultSettings(): Settings {
 }
 
 export function buildMap(settings: Settings, rng: Rng): MapData {
-  if (settings.map.kind === 'classic') return fromLegacy('Classic', CLASSIC_MAP);
   const size = MAP_SIZES[settings.map.size];
   return generateMap(rng, {
     ...size,

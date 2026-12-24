@@ -4,7 +4,6 @@
 
 import 'dart:math' as math;
 
-import 'package:conquest_tv/engine/classic.dart';
 import 'package:conquest_tv/engine/map.dart';
 import 'package:conquest_tv/engine/rng.dart';
 import 'package:conquest_tv/engine/rules.dart' show mapSizes;
@@ -134,7 +133,7 @@ final strategies = <String, Step Function(MapData)>{
 void main(List<String> args) {
   final per = args.isEmpty ? 30 : int.parse(args.first);
   // The game's own sizes and water levels, both kinds of map, and two extremes.
-  final maps = <MapData>[fromLegacy('Classic', classicMap)];
+  final maps = <MapData>[];
   for (var s = 1; s <= per; s++) {
     for (final size in mapSizes.values) {
       for (final land in const [0.40, 0.52, 0.62, 0.72, 0.90]) {

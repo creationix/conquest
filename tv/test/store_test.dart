@@ -132,4 +132,11 @@ void main() {
     expect(playedWhen(at(DateTime(2026, 11, 20)), now: now), 'on Nov 20');
     expect(playedWhen(at(DateTime(2025, 11, 20)), now: now), 'on Nov 20, 2025');
   });
+
+  test('settings that chose the map dropped in 1.4.0 get a generated one', () {
+    final old = {...defaultSettings().toJson(), 'level': 3, 'map': {'kind': 'classic', 'size': 'medium', 'water': 'high'}};
+    final settings = Settings.fromJson(jsonDecode(jsonEncode(old)) as Map<String, dynamic>);
+    expect(settings.map.toJson(), {'kind': 'random', 'size': 'medium', 'water': 'high'});
+    expect(createGame(settings, [for (var i = 0; i < 2; i++) PlayerSetup(colors[i].name, i, true)]).map.name, 'Random');
+  });
 }

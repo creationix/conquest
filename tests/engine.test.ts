@@ -313,7 +313,6 @@ for (const [label, over, n] of [
   ['intermediate, medium chance', { level: 2, chance: 'medium' }, 3],
   ['advanced, high chance', { level: 3, chance: 'high' }, 4],
   ['expert, deal, large map', { level: 4, chance: 'medium', selection: 'deal', map: { kind: 'random', size: 'large', water: 'high' } }, 5],
-  ['classic map', { level: 3, chance: 'medium', map: { kind: 'classic', size: 'medium', water: 'medium' } }, 4],
 ] as const) {
   test(`computer players finish a game: ${label}`, () => {
     for (const seed of ['A', 'B', 'C']) {

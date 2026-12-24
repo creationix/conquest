@@ -35,14 +35,15 @@ class Stock {
   factory Stock.fromJson(Map<String, dynamic> j) => Stock(j['gold'] as int, j['iron'] as int, j['coal'] as int, j['timber'] as int);
 }
 
+/// Every map is generated. Saves and online games still say so, as `kind`:
+/// until 1.4.0 there was another, and settings that chose it now get this one.
 class MapChoice {
-  String kind; // random | classic
   String size; // small | medium | large
   String water; // low | medium | high
-  MapChoice({this.kind = 'random', this.size = 'medium', this.water = 'medium'});
-  MapChoice copy() => MapChoice(kind: kind, size: size, water: water);
-  Map<String, Object?> toJson() => {'kind': kind, 'size': size, 'water': water};
-  factory MapChoice.fromJson(Map<String, dynamic> j) => MapChoice(kind: j['kind'] as String, size: j['size'] as String, water: j['water'] as String);
+  MapChoice({this.size = 'medium', this.water = 'medium'});
+  MapChoice copy() => MapChoice(size: size, water: water);
+  Map<String, Object?> toJson() => {'kind': 'random', 'size': size, 'water': water};
+  factory MapChoice.fromJson(Map<String, dynamic> j) => MapChoice(size: j['size'] as String, water: j['water'] as String);
 }
 
 class Settings {

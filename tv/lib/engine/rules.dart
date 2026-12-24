@@ -5,7 +5,6 @@
 
 import 'dart:math' as math;
 
-import 'classic.dart';
 import 'deal.dart';
 import 'map.dart';
 import 'rng.dart';
@@ -295,7 +294,6 @@ String randomSeed() {
 Settings defaultSettings() => Settings(seed: randomSeed());
 
 MapData buildMap(Settings settings, Rng rng) {
-  if (settings.map.kind == 'classic') return fromLegacy('Classic', classicMap);
   final size = mapSizes[settings.map.size]!;
   return generateMap(
     rng,

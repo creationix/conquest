@@ -414,30 +414,3 @@ MapData? _tryGenerate(Rng rng, int width, int height, int target, double landFra
   if (info.territories.any((t) => t.neighbors.isEmpty && seaNeighbors(info, t.id).isEmpty)) return null;
   return map;
 }
-
-/// Convert the legacy hand-made map format ([x, y, mask] per country).
-MapData fromLegacy(String name, List<List<Object>> list) {
-  var width = 0;
-  var height = 0;
-  for (final e in list) {
-    final x = e[0] as int, y = e[1] as int, grid = e[2] as List;
-    height = math.max(height, y + grid.length);
-    for (final row in grid) {
-      width = math.max(width, x + (row as List).length);
-    }
-  }
-  // Pad with a ring of sea.
-  width += 2;
-  height += 2;
-  final cells = List<int>.filled(width * height, -1);
-  for (var id = 0; id < list.length; id++) {
-    final x = list[id][0] as int, y = list[id][1] as int, grid = list[id][2] as List;
-    for (var dy = 0; dy < grid.length; dy++) {
-      final row = grid[dy] as List;
-      for (var dx = 0; dx < row.length; dx++) {
-        if (row[dx] != 0) cells[(y + dy + 1) * width + (x + dx + 1)] = id;
-      }
-    }
-  }
-  return MapData(name: name, width: width, height: height, cells: cells);
-}

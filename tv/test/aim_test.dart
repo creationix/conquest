@@ -2,7 +2,6 @@
 // no jump over 5 squares, the same both ways, and from any square, a straight
 // step into each land (and, from a land, each water) it touches.
 
-import 'package:conquest_tv/engine/classic.dart';
 import 'package:conquest_tv/engine/map.dart';
 import 'package:conquest_tv/engine/rng.dart';
 import 'package:conquest_tv/engine/rules.dart' show mapSizes;
@@ -36,7 +35,7 @@ void main() {
   });
 
   test('on many maps, from any square, each region steps straight into all it must reach, and stops are the same both ways', () {
-    final maps = [fromLegacy('Classic', classicMap)];
+    final maps = <MapData>[];
     for (var s = 1; s <= 12; s++) {
       for (final size in mapSizes.values) {
         for (final land in const [0.40, 0.52, 0.62, 0.72, 0.90]) {

@@ -13,7 +13,7 @@ export const GOODS: readonly Good[] = ['gold', 'iron', 'coal', 'timber'];
 export type Stock = Record<Good, number>;
 
 export interface MapChoice {
-  kind: 'random' | 'classic';
+  kind: 'random';
   size: 'small' | 'medium' | 'large';
   water: 'low' | 'medium' | 'high';
 }
