@@ -56,6 +56,12 @@ Buying the app supports it.
   harvest. They're the golden screenshots from `test/ui_test.dart`.
 - **Android TV banner:** `tv-banner.jpg` (1280 x 720).
 
+- **AI label:** the castle and harbor picture (`tv/assets/harbor.jpg`) was made
+  with ChatGPT's image generator. When the Console asks about AI-generated
+  assets, label the ones it's in: the feature graphic, the Android TV banner and
+  `screen-1.png` (the title). The icon and the other screenshots are drawn by
+  the game's own code.
+
 ## App content (Policy → App content)
 
 - **Privacy policy:** the URL above.
