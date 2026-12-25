@@ -18,7 +18,6 @@ which publishes the GitHub release with the APKs and `lords-of-llewsac-X.Y.Z.aab
 
 Then `.github/workflows/stores.yml` sends the version to Google Play's closed test and TestFlight, with its notes from
 https://testers.revision.site/admin/#releases. To try one store again, run the Stores workflow by hand with the version.
-Its `play-status` is `draft` until the first closed test is live: change it to `completed` then.
 
 To upload to TestFlight by hand instead, run `flutter build ipa --release` in `tv/` and send `build/ios/ipa/*.ipa` with
 Apple's Transporter app. `Info.plist` declares `ITSAppUsesNonExemptEncryption` false (the

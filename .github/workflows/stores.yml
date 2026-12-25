@@ -33,4 +33,3 @@ jobs:
       app-id: com.creationix.lol
       team: WH3H4749G6
       flutter: 3.50.1
-      play-status: draft # until its first closed test is live in the Play Console
