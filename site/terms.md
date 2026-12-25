@@ -1,7 +1,7 @@
-# Conquest terms of use
+# Lords of Llewsac terms of use
 
-These terms cover the Conquest apps for Android, Android TV, iPhone, iPad and Mac,
-and the web game at conquest.creationix.com. Conquest is made and sold by Tim
+These terms cover the Lords of Llewsac apps for Android, Android TV, iPhone, iPad and Mac,
+and the web game at lol.creationix.com. Lords of Llewsac is made and sold by Tim
 Caswell.
 
 ## Buying the game
@@ -10,7 +10,7 @@ Caswell.
   and refunds are handled by the store you bought from, under its own terms and
   refund policy: Google Play's terms of service, or Apple's Media Services terms
   and standard licensed application end user license agreement.
-- A purchase gives you a personal licence to install and play Conquest on your own
+- A purchase gives you a personal licence to install and play Lords of Llewsac on your own
   devices, as the store's terms allow. It doesn't transfer ownership of the game,
   its maps, art or code.
 - There are no in-app purchases, subscriptions or ads.
@@ -22,12 +22,12 @@ Caswell.
 - In online games, choose player names you'd be happy for the other players to
   see.
 - Your saved games are kept only on your device (see the
-  [privacy policy](https://conquest.creationix.com/privacy.md)). If they're lost,
+  [privacy policy](https://lol.creationix.com/privacy.md)). If they're lost,
   for example when an app is uninstalled, they can't be recovered.
 
 ## No warranty
 
-Conquest is provided as it is. It's tested carefully, but it may have bugs, and it
+Lords of Llewsac is provided as it is. It's tested carefully, but it may have bugs, and it
 may change or stop being available. Online play depends on a server that may be
 unavailable at times. To the extent the law allows, Tim Caswell isn't liable for
 any loss arising from using it beyond the price you paid. Nothing here limits

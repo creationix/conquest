@@ -134,13 +134,13 @@ jobs:
           mv conquest.apk "conquest-$version.apk"
           mv conquest.aab "conquest-$version.aab"
           for f in conquest-armeabi-v7a.apk conquest-x86_64.apk; do mv "$f" "conquest-$version-${f#conquest-}"; done
-          notes="Conquest $version (build $(git rev-list --count HEAD)).
+          notes="Lords of Llewsac $version (build $(git rev-list --count HEAD)).
 
-          - Web: https://conquest--$(echo "$GITHUB_REF_NAME" | tr . -).revision.site/app/ is this version for good; https://conquest.creationix.com/app/ is always the latest.
+          - Web: https://conquest--$(echo "$GITHUB_REF_NAME" | tr . -).revision.site/app/ is this version for good; https://lol.creationix.com/app/ is always the latest.
           - Android phones, tablets and TV: download conquest-$version.apk below on the device, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; the armeabi-v7a APK is for older 32-bit devices, and the x86_64 one for emulators and Chromebooks.
           - iPhone and iPad: through TestFlight.
           - Google Play: conquest-$version.aab is the App Bundle, sent to the closed test."
-          gh release create "$GITHUB_REF_NAME" ./*.apk ./*.aab --verify-tag --title "Conquest $version" --notes "$notes"
+          gh release create "$GITHUB_REF_NAME" ./*.apk ./*.aab --verify-tag --title "Lords of Llewsac $version" --notes "$notes"
 
   version:
     name: Read the version

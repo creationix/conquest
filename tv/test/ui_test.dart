@@ -691,7 +691,7 @@ void main() {
     // The policy is a real file, read outside the test's clock.
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await settle(tester);
-    expect(find.textContaining('Conquest is made for all ages'), findsOneWidget);
+    expect(find.textContaining('Lords of Llewsac is made for all ages'), findsOneWidget);
     await shot('17-privacy');
     await key(tester, LogicalKeyboardKey.arrowDown, 20);
     await settle(tester);

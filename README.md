@@ -1,8 +1,8 @@
-# Conquest
+# Lords of Llewsac
 
-[Website](https://conquest.creationix.com/) · [Play in your browser](https://conquest.creationix.com/app/)
+[Website](https://lol.creationix.com/) · [Play in your browser](https://lol.creationix.com/app/)
 
-Conquest is a turn-based strategy game for two to seven lords, inspired by
+Lords of Llewsac is a turn-based strategy game for two to seven lords, inspired by
 *Lords of Conquest* (Electronic Arts, 1986). Claim lands, trade resources,
 build cities and defend them. By default, finish the year with at least
 three cities and the sole lead to win. The last lord standing wins outright.
@@ -40,5 +40,5 @@ the reference code. Neither it nor the 2010 prototype in `legacy/` is public.
 ## Publishing
 
 See AGENTS.md for the live preview. Push `main` to the `revision` remote
-to deploy to conquest.creationix.com. Check the homepage, the game at
+to deploy to lol.creationix.com. Check the homepage, the game at
 `/app/`, and offline reload before release.

@@ -1,10 +1,10 @@
-# Conquest in the stores
+# Lords of Llewsac in the stores
 
-Conquest is free on the web at conquest.creationix.com, and sold for $0.99 in
+Lords of Llewsac is free on the web at lol.creationix.com, and sold for $0.99 in
 the App Store and on Google Play, as a way to support it (like Monkey Fist).
 
-- iOS: bundle identifier `com.creationix.conquest`, team `WH3H4749G6`.
-- Android: package `com.creationix.conquest`, signed with the upload key shared
+- iOS: bundle identifier `com.creationix.lol`, team `WH3H4749G6`.
+- Android: package `com.creationix.lol`, signed with the upload key shared
   with Monkey Fist (`~/.android/monkey-fist-upload.jks`, alias `upload`).
 - The Mac app (`com.creationix.conquestTv`) isn't in the store yet.
 
@@ -31,19 +31,19 @@ before promoting it to production.
 
 ## Once, in App Store Connect
 
-1. My Apps → + → New App: iOS, bundle identifier `com.creationix.conquest`,
-   SKU `conquest`. The App Store name must be unique across the store: it's
-   "Conquest: Cities and Coasts", and the name under the icon stays "Conquest".
+1. My Apps → + → New App: iOS, bundle identifier `com.creationix.lol`,
+   SKU `lordsllewsac`. The App Store name must be unique across the store: it's
+   "Lords of Llewsac", with the subtitle "Turn-based family strategy", and the name under the icon is "Llewsac".
 2. Pricing and Availability: $0.99, no in-app purchases.
 3. TestFlight tab: internal testers (members of the App Store Connect team) get a
    build as soon as it's processed. External testers join by email or a public
    link after the first build of each version passes Beta App Review, which
    asks for a description, contact email and the privacy policy URL
-   (https://conquest.creationix.com/privacy.md).
+   (https://lol.creationix.com/privacy.md).
 
 ## Once, in the Play Console
 
-1. Create app: name Conquest: Cities and Coasts, game, paid, and the declarations.
+1. Create app: name Lords of Llewsac, game, paid, and the declarations.
 2. Fill the store listing and App content forms from `google-play/listing.md`.
 3. Test and release → Closed testing: create a track (or use Alpha), add testers
    by email list or Google Group, and upload the `.aab` from the GitHub release.

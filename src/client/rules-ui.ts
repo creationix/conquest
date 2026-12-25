@@ -16,7 +16,7 @@ export function rulesFor(level?: number): [string, string[]][] {
     'Conquest: each lord may attack twice. The second attack may instead move the stockpile.',
   ].filter(Boolean);
   return [
-    ['', ['Conquest is a game of land, wealth and war for 2 to 7 lords. Be the first to own enough cities (3 by default) at the end of a year. Cities you capture count too.']],
+    ['', ['Lords of Llewsac is a game of land, wealth and war for 2 to 7 lords. Be the first to own enough cities (3 by default) at the end of a year. Cities you capture count too.']],
     [
       'Choosing lands',
       [

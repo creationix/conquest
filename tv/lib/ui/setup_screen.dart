@@ -77,18 +77,21 @@ class TitleScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Conquest',
-              textAlign: TextAlign.center,
-              // Set like the homepage's title.
-              style: TextStyle(
-                fontFamily: 'Gelasio',
-                fontSize: 60,
-                height: 1.1,
-                fontWeight: FontWeight.w500,
-                color: textColor,
-                letterSpacing: -2.4,
-                shadows: [Shadow(color: Color(0x5500171d), offset: Offset(0, 3), blurRadius: 12)],
+            const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Lords of Llewsac',
+                textAlign: TextAlign.center,
+                // Set like the homepage's title.
+                style: TextStyle(
+                  fontFamily: 'Gelasio',
+                  fontSize: 56,
+                  height: 1.1,
+                  fontWeight: FontWeight.w500,
+                  color: textColor,
+                  letterSpacing: -2.2,
+                  shadows: [Shadow(color: Color(0x5500171d), offset: Offset(0, 3), blurRadius: 12)],
+                ),
               ),
             ),
             const Text('Turn-based strategy for the whole family', textAlign: TextAlign.center, style: tMuted),

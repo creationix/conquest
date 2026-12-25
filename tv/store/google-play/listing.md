@@ -6,17 +6,18 @@ release has `conquest-X.Y.Z.aab`).
 
 ## App details
 
-- **Package name:** com.creationix.conquest
-- **App name** (30 characters at most): Conquest: Cities and Coasts. The same in
-  the App Store, where plain "Conquest" is taken. The icon's name stays Conquest.
+- **Package name:** com.creationix.lol
+- **App name** (30 characters at most): Lords of Llewsac, the same in the App
+  Store, with the subtitle "Turn-based family strategy" there. The icon's name
+  is Llewsac.
   Don't mention the 1986 game that inspired it, or its maker, in a listing.
 - **App or game:** Game. **Free or paid:** Paid, $0.99, with no in-app purchases
   (Tim's decision, 18 Dec 2026, like Monkey Fist). The web game stays free: the
   store apps are a way to support it. Paid can't become free-then-paid again.
 - **Category:** Strategy. **Tags:** Strategy, Board, Turn-based, Multiplayer.
-- **Website:** https://conquest.creationix.com/
+- **Website:** https://lol.creationix.com/
 - **Email** (shown on the listing): tim@creationix.com
-- **Privacy policy:** https://conquest.creationix.com/privacy.md
+- **Privacy policy:** https://lol.creationix.com/privacy.md
 
 ## Short description (80 characters at most)
 
@@ -24,7 +25,7 @@ Claim a coast, strike a deal, or take a rival's city. For 2 to 7 lords.
 
 ## Full description
 
-Conquest is a turn-based strategy game for the whole family.
+Lords of Llewsac is a turn-based strategy game for the whole family.
 
 Up to seven lords share a map of lands and coasts. Each year they harvest gold,
 iron, coal, timber and horses, build cities and weapons, trade with each other,
@@ -44,7 +45,7 @@ be the last lord standing.
   unless you say yes. Works offline.
 - Every game is kept: pick up where you left off, or rename and delete old ones.
 
-The same game is free to play in your browser at conquest.creationix.com.
+The same game is free to play in your browser at lol.creationix.com.
 Buying the app supports it.
 
 ## Graphics

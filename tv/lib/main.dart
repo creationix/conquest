@@ -1,4 +1,4 @@
-// Conquest for Android TV: the web game's rules and computer lords, ported to
+// Lords of Llewsac for Android TV: the web game's rules and computer lords, ported to
 // Dart, with a screen and controls made for a TV and its remote.
 
 import 'dart:math' as math;
@@ -42,7 +42,7 @@ class ConquestApp extends StatelessWidget {
   const ConquestApp({super.key});
   @override
   Widget build(BuildContext context) => WidgetsApp(
-    title: 'Conquest',
+    title: 'Lords of Llewsac',
     color: accent,
     debugShowCheckedModeBanner: false,
     // In a browser Flutter's arrows scroll; here, as in the apps, they move the focus.

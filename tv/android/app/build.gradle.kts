@@ -28,7 +28,7 @@ android {
     defaultConfig {
         // The store identity, for good once on Google Play. (The namespace above
         // only names the Kotlin package.)
-        applicationId = "com.creationix.conquest"
+        applicationId = "com.creationix.lol"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

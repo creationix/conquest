@@ -21,6 +21,6 @@ jobs:
     with:
       version: ${{ inputs.version }}
       notes: ${{ inputs.notes }}
-      name: Conquest
+      name: Lords of Llewsac
       folder: tv
       builds: android-builds.yml

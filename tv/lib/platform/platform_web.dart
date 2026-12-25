@@ -11,7 +11,7 @@ import 'package:web/web.dart' as web;
 /// project shares; from a copy served on this computer, the game's own.
 final Uri roomUrl = () {
   final here = Uri.base;
-  if (here.host == 'localhost' || here.host == '127.0.0.1') return Uri.parse('wss://conquest.creationix.com/_revision/room');
+  if (here.host == 'localhost' || here.host == '127.0.0.1') return Uri.parse('wss://lol.creationix.com/_revision/room');
   return Uri(scheme: here.scheme == 'http' ? 'ws' : 'wss', host: here.host, port: here.hasPort ? here.port : null, path: '/_revision/room');
 }();
 
@@ -19,7 +19,7 @@ final Uri roomUrl = () {
 /// served on this computer, the game's.
 final Uri revisionOrigin = () {
   final here = Uri.base;
-  if (here.host == 'localhost' || here.host == '127.0.0.1') return Uri.parse('https://conquest.creationix.com');
+  if (here.host == 'localhost' || here.host == '127.0.0.1') return Uri.parse('https://lol.creationix.com');
   return Uri(scheme: here.scheme, host: here.host, port: here.hasPort ? here.port : null);
 }();
 

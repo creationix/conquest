@@ -1,12 +1,12 @@
 #!/bin/sh
-# Releases Conquest: one version for the web game and the store apps.
+# Releases Lords of Llewsac: one version for the web game and the store apps.
 #
 #   sh tv/tool/release.sh 1.4.0
 #
 # The Release button at https://testers.revision.site/admin/#releases does the same
 # from GitHub's main, with no checkout (.github/workflows/start-release.yml).
 #
-# Sets the version in tv/pubspec.yaml, commits "Release Conquest 1.4.0", tags v1.4.0, and pushes main
+# Sets the version in tv/pubspec.yaml, commits "Release Lords of Llewsac 1.4.0", tags v1.4.0, and pushes main
 # and the tag to GitHub (origin) and revision. revision serves the tag at
 # https://conquest--v1-4-0.revision.site/ for good. On GitHub, the tag starts the
 # Android builds workflow, which publishes the signed APKs and App Bundle, and
@@ -30,7 +30,7 @@ notes=$(node agent.mjs --call testers read_news '{}' | node -e '
   const news = JSON.parse(require("node:fs").readFileSync(0, "utf8")).find((n) => n.app_name === app && n.version === version);
   if (!news) { console.error(`Write the notes for ${app} ${version} first: https://testers.revision.site/admin/#releases`); process.exit(1); }
   if ([...news.words].length > 500) { console.error("Google Play takes 500 characters of notes; these are " + [...news.words].length + "."); process.exit(1); }
-  console.log(news.words);' "Conquest" "$version")
+  console.log(news.words);' "Lords of Llewsac" "$version")
 
 build=$(( $(git rev-list --count HEAD) + 1 ))
 sed -i.bak -E "s/^version: .*/version: $version+$build/" tv/pubspec.yaml
@@ -45,10 +45,10 @@ node -e '
   list.builds = [...new Set([...list.builds, Number(process.argv[1])])];
   fs.writeFileSync("site/testing.json", JSON.stringify(list) + "\n");' "$build"
 
-git commit -qa -m "Release Conquest $version build $build" -m "Web and stores: Conquest $version, build $build.${RELEASE_TRAILER:+
+git commit -qa -m "Release Lords of Llewsac $version build $build" -m "Web and stores: Lords of Llewsac $version, build $build.${RELEASE_TRAILER:+
 
 $RELEASE_TRAILER}"
-git tag -a "v$version" --cleanup=verbatim -m "Conquest $version ($build)" -m "$notes"
+git tag -a "v$version" --cleanup=verbatim -m "Lords of Llewsac $version ($build)" -m "$notes"
 git push origin main "v$version"
 git push revision main "v$version"
 echo "Released $version (build $build): https://conquest--v$(echo "$version" | tr . -).revision.site/"

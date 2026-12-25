@@ -72,7 +72,7 @@ class _PrivacyViewState extends State<PrivacyView> {
 List<Widget> askToShare(BuildContext context, void Function(bool yes) onAnswer) => [
   Text('Share finished games?', style: tTitle.copyWith(fontSize: 24)),
   const SizedBox(height: 10),
-  const Text("You're testing Conquest. Sharing helps Tim, who makes it, balance the rules and teach the computer lords.", style: tBody),
+  const Text("You're testing Lords of Llewsac. Sharing helps Tim, who makes it, balance the rules and teach the computer lords.", style: tBody),
   const SizedBox(height: 8),
   const Text(sharingSends, style: tMuted),
   const SizedBox(height: 8),

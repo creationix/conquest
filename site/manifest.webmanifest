@@ -1,6 +1,6 @@
 {
-  "name": "Conquest",
-  "short_name": "Conquest",
+  "name": "Lords of Llewsac",
+  "short_name": "Llewsac",
   "description": "Claim a coast, strike a deal, or take a rival’s city. Turn-based strategy for the whole family.",
   "id": "/",
   "start_url": "./app/",

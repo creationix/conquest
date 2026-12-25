@@ -1,6 +1,6 @@
 name: Stores
 
-# Sends a released version of Conquest to its testers on Google Play and TestFlight,
+# Sends a released version of Lords of Llewsac to its testers on Google Play and TestFlight,
 # through creationix/store-release. A release runs it; run it by hand to try one
 # store again, which skips what's already done.
 
@@ -30,7 +30,7 @@ jobs:
       stores: ${{ inputs.stores || 'both' }}
       slug: conquest
       folder: tv
-      app-id: com.creationix.conquest
+      app-id: com.creationix.lol
       team: WH3H4749G6
       flutter: 3.50.1
       play-status: draft # until its first closed test is live in the Play Console

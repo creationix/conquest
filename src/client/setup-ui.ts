@@ -42,14 +42,14 @@ function showIOSInstall() {
   dlg.appendChild(
     h(
       'div',
-      h('h2', { style: { marginTop: '0' } }, 'Install Conquest'),
+      h('h2', { style: { marginTop: '0' } }, 'Install Lords of Llewsac'),
       safari
         ? h(
             'ol',
             { style: { lineHeight: '1.7', paddingLeft: '20px' } },
             h('li', 'Tap the Share button (the square with an arrow) in Safari’s toolbar.'),
             h('li', 'Scroll down and tap “Add to Home Screen”.'),
-            h('li', 'Tap “Add”. Conquest opens full screen from its icon and plays offline.'),
+            h('li', 'Tap “Add”. Lords of Llewsac opens full screen from its icon and plays offline.'),
           )
         : h('p', 'Open this page in Safari, then use Share → “Add to Home Screen”. Other iOS browsers may not install it as an app.'),
       h('div.row', h('span.spacer'), h('button.primary', { onclick: () => closeDialog(dlg) }, 'Got it')),

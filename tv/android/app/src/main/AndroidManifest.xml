@@ -5,7 +5,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
-        android:label="Conquest"
+        android:label="Llewsac"
         android:appCategory="game"
         android:isGame="true"
         android:roundIcon="@mipmap/ic_launcher"

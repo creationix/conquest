@@ -14,7 +14,7 @@ const _build = String.fromEnvironment('FLUTTER_BUILD_NUMBER');
 const releaseLabel = 'v$_version · Build $_build';
 
 /// The game's own address on revision, which keeps its players' feedback.
-final revisionOrigin = Uri.parse('https://conquest.creationix.com');
+final revisionOrigin = Uri.parse('https://lol.creationix.com');
 
 /// Where this copy came from, which decides whether it asks to share finished
 /// games and labels what's sent: 'test' only once a check proves this is a
@@ -52,7 +52,7 @@ Future<String> installChannel({
 const sendsOnOneTap = false;
 
 /// The game server's rooms, shared by every address of the project.
-final roomUrl = Uri.parse('wss://conquest.creationix.com/_revision/room');
+final roomUrl = Uri.parse('wss://lol.creationix.com/_revision/room');
 
 /// A WebSocket that sends and receives text.
 class Socket {

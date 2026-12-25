@@ -14,7 +14,7 @@ async function startConquest() {
     const opening = document.getElementById('opening');
     if (!opening) return;
     const retry = document.createElement('button');
-    retry.textContent = 'Could not load Conquest. Try again';
+    retry.textContent = 'Could not load Lords of Llewsac. Try again';
     retry.onclick = () => location.reload();
     opening.replaceChildren(retry);
     retry.focus();

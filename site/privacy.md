@@ -1,8 +1,8 @@
-# Conquest privacy policy
+# Lords of Llewsac privacy policy
 
-Conquest is made for all ages, children included, and never asks who you are.
+Lords of Llewsac is made for all ages, children included, and never asks who you are.
 Three things can leave your device: the moves of an online game while you play
-one, a finished game shared with Tim, who makes Conquest, if sharing is on, and
+one, a finished game shared with Tim, who makes Lords of Llewsac, if sharing is on, and
 the answers you pick if you send feedback. None has your name, an account or
 anything you typed.
 
@@ -43,7 +43,7 @@ anything you typed.
   one arrives. Feedback is kept until Tim has dealt with it and needs the room.
   Nobody but Tim sees either, and neither is shared or sold. As they don't say
   whose they are, we can't find one person's; turning sharing off stops any more.
-- **The web game** is downloaded from conquest.creationix.com like any web page,
+- **The web game** is downloaded from lol.creationix.com like any web page,
   and then works offline. The server sees the requests any website sees, and
   keeps nothing about you.
 - **Joining the beta.** Testers sign in to a separate site,
