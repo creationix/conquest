@@ -68,16 +68,21 @@ Buying the app supports it.
 - **Privacy policy:** the URL above.
 - **Ads:** No, the app doesn't contain ads.
 - **App access:** All functionality is available without special access.
-- **Content rating** (the IARC questionnaire): category Game. Violence: battles
-  are shown only as lands changing colour and the odds of an attack, with no
-  characters or injury; answer No unless the questionnaire counts abstract
-  conquest. Users interacting: Yes, people can play each other online. There's no
-  chat, and a device's name is picked from a list, so nothing typed reaches others. No to everything else (fear,
-  sexuality, language, controlled substances, crude humor, gambling, sharing
-  location, digital purchases).
-- **Target audience:** all ages, children included, like Monkey Fist, so Google's
-  Families policy applies. Nothing typed is ever sent, there's no chat, and no id
-  follows a person from one game to the next.
+- **Content rating** (the IARC questionnaire, submitted 24 December 2026):
+  category Game. Violence: Yes, because it asks about even inferences of
+  violence, and lords attack lands and catapults destroy pieces. Then: implied
+  violence against humans, fantastical setting, not pixelated or childlike,
+  unrealistic reactions, "Referred to" and "Implied but not seen", no blood, not
+  a realistic or historical war, nobody defenseless hurt, no fierce sounds. No to
+  everything else, including users interacting: Google says multiplayer with no
+  way to communicate is a No, and a device's name is picked from a list. The
+  result is Everyone 10+ in North America, PEGI 7 in Europe, 12 in Taiwan.
+- **Target audience:** 9-12, 13-15, 16-17, and 18 and over. Google blocks the
+  groups under 9 because of the 10+ rating. It includes children, so Google's
+  Families policy applies: nothing typed is ever sent, there's no chat, and no id
+  follows a person from one game to the next. Not in the Teacher Approved program
+  for now.
+- **Trader status:** Yes. Terms of Service: https://lol.creationix.com/terms.md
 - **Data safety:** as https://revision.studio/usage/privacy.md says. "App
   activity: Other actions", collected, optional, not shared, for Analytics:
   finished games, only after a yes, and the answers and rating a player sends.
