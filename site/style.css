@@ -123,4 +123,4 @@ dialog button { display: block; font-size: 32px; line-height: 44px; width: 44px;
   .facts { font-size: 13px }
   .facts b { margin-inline: 2px }
 }
-@media(max-width: 365px) { nav a:nth-child(2) { display: none } }
+@media(max-width: 520px) { nav a:nth-child(2) { display: none } .brand, .quick { white-space: nowrap } }
