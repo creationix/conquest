@@ -2,7 +2,7 @@
 
 What the Play Console asks for, ready to paste. The graphics beside this file
 come from `tool/store.cjs`; the App Bundle comes from CI (each version's GitHub
-release has `conquest-X.Y.Z.aab`).
+release has `lords-of-llewsac-X.Y.Z.aab`).
 
 ## App details
 

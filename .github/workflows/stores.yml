@@ -28,7 +28,7 @@ jobs:
     with:
       version: ${{ inputs.version }}
       stores: ${{ inputs.stores || 'both' }}
-      slug: conquest
+      slug: lords-of-llewsac
       folder: tv
       app-id: com.creationix.lol
       team: WH3H4749G6

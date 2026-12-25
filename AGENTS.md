@@ -56,5 +56,5 @@ Fetch only relevant guides with `curl -fsSL` before the work.
 - Finished local games are recorded by `tv/lib/ui/play.dart` and sent to the `submit-play` action in `site/_sql/` while sharing is on:
   by default on the web, and in the apps only after a yes, which a test build asks for once. Online games aren't recorded.
   Nothing typed is ever sent, by play, feedback or online game: https://revision.studio/usage/privacy.md.
-  Read them with `node agent.mjs --sql conquest plays '{"after": 0}'`. If a play starts to hold anything more, change the words in
+  Read them with `node agent.mjs --sql lol plays '{"after": 0}'`. If a play starts to hold anything more, change the words in
   `sharingSends`, `site/privacy.md` (copied to `tv/assets/privacy.md`) and the store listing's data safety notes with it.

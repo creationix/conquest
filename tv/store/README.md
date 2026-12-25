@@ -14,7 +14,7 @@ the App Store and on Google Play, as a way to support it (like Monkey Fist).
 tags and pushes, and the Release button at https://testers.revision.site/admin/#releases
 does the same from GitHub's main (`.github/workflows/start-release.yml`). The web game isn't
 rebuilt: `site/app/` is committed with each change to `tv/`. The tag starts `.github/workflows/android-builds.yml`,
-which publishes the GitHub release with the APKs and `conquest-X.Y.Z.aab`.
+which publishes the GitHub release with the APKs and `lords-of-llewsac-X.Y.Z.aab`.
 
 Then `.github/workflows/stores.yml` sends the version to Google Play's closed test and TestFlight, with its notes from
 https://testers.revision.site/admin/#releases. To try one store again, run the Stores workflow by hand with the version.
@@ -56,6 +56,6 @@ before promoting it to production.
 CI signs with the same two secrets as Monkey Fist, set on this repository:
 
 ```sh
-base64 -i ~/.android/monkey-fist-upload.jks | gh secret set ANDROID_UPLOAD_KEYSTORE -R creationix/conquest
-gh secret set ANDROID_UPLOAD_PASSWORD -R creationix/conquest   # prompts for it
+base64 -i ~/.android/monkey-fist-upload.jks | gh secret set ANDROID_UPLOAD_KEYSTORE -R creationix/lords-of-llewsac
+gh secret set ANDROID_UPLOAD_PASSWORD -R creationix/lords-of-llewsac   # prompts for it
 ```

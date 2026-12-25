@@ -8,7 +8,7 @@
 #
 # Sets the version in tv/pubspec.yaml, commits "Release Lords of Llewsac 1.4.0", tags v1.4.0, and pushes main
 # and the tag to GitHub (origin) and revision. revision serves the tag at
-# https://conquest--v1-4-0.revision.site/ for good. On GitHub, the tag starts the
+# https://lol--v1-4-0.revision.site/ for good. On GitHub, the tag starts the
 # Android builds workflow, which publishes the signed APKs and App Bundle, and
 # sends the version to testers on Google Play and TestFlight (stores.yml).
 #
@@ -51,4 +51,4 @@ $RELEASE_TRAILER}"
 git tag -a "v$version" --cleanup=verbatim -m "Lords of Llewsac $version ($build)" -m "$notes"
 git push origin main "v$version"
 git push revision main "v$version"
-echo "Released $version (build $build): https://conquest--v$(echo "$version" | tr . -).revision.site/"
+echo "Released $version (build $build): https://lol--v$(echo "$version" | tr . -).revision.site/"

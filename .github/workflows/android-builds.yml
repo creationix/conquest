@@ -5,7 +5,7 @@ name: Android builds
 # workflow), never on plain pushes, as Monkey Fist does:
 #
 # - A run by hand on main updates the android-latest prerelease, whose
-#   conquest.apk link stays the one to send people.
+#   lords-of-llewsac.apk link stays the one to send people.
 # - A version tag publishes that version's GitHub release, with the APKs to
 #   install directly and the App Bundle to upload in the Play Console. The web
 #   game is free too: the store apps are a way to support the game, not a gate.
@@ -83,14 +83,14 @@ jobs:
           flutter build apk --release --split-per-abi --build-number "$build"
           mkdir -p dist
           for abi in armeabi-v7a x86_64; do
-            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "dist/conquest-$abi.apk"
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "dist/lords-of-llewsac-$abi.apk"
           done
           # Every current phone and TV is 64-bit ARM: the plain name is the one to send people.
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/conquest.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/lords-of-llewsac.apk
           # Play builds each device's APK from the bundle; its version code is the
           # build number itself, which only grows.
           flutter build appbundle --release --build-number "$build"
-          cp build/app/outputs/bundle/release/app-release.aab dist/conquest.aab
+          cp build/app/outputs/bundle/release/app-release.aab dist/lords-of-llewsac.aab
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -117,7 +117,7 @@ jobs:
           build=$(git rev-list --count HEAD)
           git tag -f android-latest "$GITHUB_SHA"
           git push -f origin refs/tags/android-latest
-          notes="Built from $GITHUB_SHA (build $build). Open this page on an Android phone, tablet or TV, download conquest.apk, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; conquest-armeabi-v7a.apk is for older 32-bit devices, and conquest-x86_64.apk for emulators and Chromebooks."
+          notes="Built from $GITHUB_SHA (build $build). Open this page on an Android phone, tablet or TV, download lords-of-llewsac.apk, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; lords-of-llewsac-armeabi-v7a.apk is for older 32-bit devices, and lords-of-llewsac-x86_64.apk for emulators and Chromebooks."
           if gh release view android-latest >/dev/null 2>&1; then
             gh release upload android-latest dist/*.apk --clobber
             gh release edit android-latest --notes "$notes"
@@ -131,15 +131,15 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           cd dist
-          mv conquest.apk "conquest-$version.apk"
-          mv conquest.aab "conquest-$version.aab"
-          for f in conquest-armeabi-v7a.apk conquest-x86_64.apk; do mv "$f" "conquest-$version-${f#conquest-}"; done
+          mv lords-of-llewsac.apk "lords-of-llewsac-$version.apk"
+          mv lords-of-llewsac.aab "lords-of-llewsac-$version.aab"
+          for f in lords-of-llewsac-armeabi-v7a.apk lords-of-llewsac-x86_64.apk; do mv "$f" "lords-of-llewsac-$version-${f#lords-of-llewsac-}"; done
           notes="Lords of Llewsac $version (build $(git rev-list --count HEAD)).
 
-          - Web: https://conquest--$(echo "$GITHUB_REF_NAME" | tr . -).revision.site/app/ is this version for good; https://lol.creationix.com/app/ is always the latest.
-          - Android phones, tablets and TV: download conquest-$version.apk below on the device, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; the armeabi-v7a APK is for older 32-bit devices, and the x86_64 one for emulators and Chromebooks.
+          - Web: https://lol--$(echo "$GITHUB_REF_NAME" | tr . -).revision.site/app/ is this version for good; https://lol.creationix.com/app/ is always the latest.
+          - Android phones, tablets and TV: download lords-of-llewsac-$version.apk below on the device, and allow installing apps when asked. It's for 64-bit ARM, which every current device is; the armeabi-v7a APK is for older 32-bit devices, and the x86_64 one for emulators and Chromebooks.
           - iPhone and iPad: through TestFlight.
-          - Google Play: conquest-$version.aab is the App Bundle, sent to the closed test."
+          - Google Play: lords-of-llewsac-$version.aab is the App Bundle, sent to the closed test."
           gh release create "$GITHUB_REF_NAME" ./*.apk ./*.aab --verify-tag --title "Lords of Llewsac $version" --notes "$notes"
 
   version:
