@@ -167,9 +167,12 @@ jobs:
     secrets:
       ASC_KEY: ${{ secrets.ASC_KEY }}
 
+  # Skipped while the repository's PAUSE_PLAY variable is "true", such as during a review that a new
+  # build would disturb: gh variable set PAUSE_PLAY -R creationix/lords-of-llewsac -b true
   play:
     name: Google Play
     needs: [version, publish]
+    if: vars.PAUSE_PLAY != 'true'
     permissions:
       contents: read
       id-token: write
